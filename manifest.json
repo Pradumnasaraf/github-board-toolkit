@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "QA GitHub Toolkit",
+  "short_name": "QA Toolkit",
+  "version": "1.0.0",
+  "description": "QA helpers for GitHub Projects: who set each card's status, and the cards you hold one click away.",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage", "alarms"],
+  "host_permissions": ["https://api.github.com/*"],
+  "background": {
+    "service_worker": "src/background/service-worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://github.com/orgs/*/projects/*", "https://github.com/users/*/projects/*"],
+      "js": ["src/content/board-badges.js"],
+      "css": ["src/content/board-badges.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "QA GitHub Toolkit",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "assets/icons/icon-16.png",
+      "32": "assets/icons/icon-32.png"
+    }
+  },
+  "options_ui": {
+    "page": "src/options/options.html",
+    "open_in_tab": true
+  },
+  "icons": {
+    "16": "assets/icons/icon-16.png",
+    "32": "assets/icons/icon-32.png",
+    "48": "assets/icons/icon-48.png",
+    "128": "assets/icons/icon-128.png"
+  }
+}

@@ -1,0 +1,12 @@
+name: 📄 Documentation issue
+description: Something in the README or the other docs is wrong or unclear.
+title: "[DOCS] <description>"
+labels: ["documentation"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Which page or section, and what is wrong or missing.
+    validations:
+      required: true

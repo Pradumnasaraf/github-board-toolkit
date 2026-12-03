@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QA GitHub Toolkit settings</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <img src="../../assets/icons/icon-128.png" alt="" width="40" height="40">
+      <div>
+        <h1>QA GitHub Toolkit</h1>
+        <p>Settings <span id="version"></span></p>
+      </div>
+    </div>
+  </header>
+
+  <main class="sheet">
+    <section class="panel attention" id="site-access" hidden>
+      <div class="panel-head">
+        <h2>Allow access to GitHub</h2>
+        <p>This browser asks for site access separately. Without it the badges and the basket stay empty.</p>
+      </div>
+      <button class="btn primary" id="grant" type="button">Allow access</button>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="step">01</span>
+        <h2>Connect GitHub</h2>
+        <p>Paste a GitHub token. It stays in this browser and is only sent to GitHub.</p>
+      </div>
+      <label class="field">
+        <span class="label">Token</span>
+        <span class="input-group">
+          <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your token">
+          <button class="btn ghost" id="reveal" type="button" aria-pressed="false">Show</button>
+          <button class="btn" id="test" type="button">Connect</button>
+        </span>
+      </label>
+      <p class="help">Quickest: run <code>gh auth token | pbcopy</code> in a terminal, then paste here.</p>
+      <p class="result" id="token-result" role="status"></p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="step">02</span>
+        <h2>Your board</h2>
+        <p>Which GitHub project board to read. Tip: paste the board link into either box.</p>
+      </div>
+      <div class="pair">
+        <label class="field">
+          <span class="label">Organization</span>
+          <input id="org" type="text" spellcheck="false" autocomplete="off" placeholder="acme">
+        </label>
+        <label class="field">
+          <span class="label">Board number</span>
+          <input id="board" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" placeholder="7">
+        </label>
+      </div>
+      <div class="field">
+        <span class="label" id="repos-label">Hide these repositories</span>
+        <div class="tags" id="repo-tags" role="list" aria-labelledby="repos-label">
+          <input id="repo-input" type="text" spellcheck="false" autocomplete="off" placeholder="Add a repository" aria-labelledby="repos-label">
+        </div>
+        <p class="help">Cards from these repositories never show up in your basket.</p>
+      </div>
+      <details class="advanced">
+        <summary>Advanced</summary>
+        <label class="field">
+          <span class="label">Extra filter</span>
+          <input id="extra-filter" type="text" spellcheck="false" autocomplete="off" placeholder="label:bug">
+        </label>
+        <p class="help">Anything the board's filter bar accepts.</p>
+      </details>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="step">03</span>
+        <h2>Statuses</h2>
+        <p>Which statuses mean someone is holding a card. The first one also drives the number on the toolbar icon.</p>
+      </div>
+      <div class="tags" id="status-tags" role="list" aria-label="Statuses">
+        <input id="status-input" type="text" spellcheck="false" autocomplete="off" placeholder="Add a status" aria-label="Add a status">
+      </div>
+      <details class="advanced">
+        <summary>Advanced</summary>
+        <label class="field">
+          <span class="label">Status field name</span>
+          <input id="field" type="text" spellcheck="false" autocomplete="off" placeholder="QA Status">
+        </label>
+      </details>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="step">04</span>
+        <h2>Names and colours</h2>
+        <p>Optional. Choose the name and colour someone's badge shows. Everyone gets a badge either way; people not listed show their GitHub login and an automatic colour.</p>
+      </div>
+      <div class="people-head" aria-hidden="true"><span></span><span>GitHub login</span><span>Shown as</span><span>Preview</span><span></span></div>
+      <div class="people" id="people" role="list"></div>
+      <button class="btn add" id="add-person" type="button"><span aria-hidden="true">+</span> Add person</button>
+      <template id="person-tpl">
+        <div class="person" role="listitem">
+          <label class="swatch" title="Pick a colour"><input type="color" class="p-color" aria-label="Colour"><span></span></label>
+          <input type="text" class="p-login" spellcheck="false" autocomplete="off" placeholder="octocat" aria-label="GitHub login">
+          <input type="text" class="p-name" spellcheck="false" autocomplete="off" placeholder="Name" aria-label="Shown as">
+          <span class="chip-preview" aria-hidden="true"></span>
+          <button class="icon-x" type="button" aria-label="Remove person">×</button>
+        </div>
+      </template>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="step">05</span>
+        <h2>Highlights</h2>
+        <p>Give important cards a coloured border and a tag on the board.</p>
+      </div>
+      <div class="toggle-row">
+        <label class="swatch" title="Pick a colour"><input type="color" id="customer-color" aria-label="Customer colour"><span></span></label>
+        <div class="toggle-text"><strong>Customer issues</strong><small>Cards where the Customer field is filled in</small></div>
+        <label class="switch"><input type="checkbox" id="customer-on" role="switch" aria-label="Highlight customer issues"><span></span></label>
+      </div>
+      <div class="toggle-row">
+        <label class="swatch" title="Pick a colour"><input type="color" id="critical-color" aria-label="P0 colour"><span></span></label>
+        <div class="toggle-text"><strong>P0 issues</strong><small>Cards whose Priority is P0</small></div>
+        <label class="switch"><input type="checkbox" id="critical-on" role="switch" aria-label="Highlight P0 issues"><span></span></label>
+      </div>
+      <details class="advanced">
+        <summary>Advanced</summary>
+        <div class="pair">
+          <label class="field">
+            <span class="label">Customer field name</span>
+            <input id="customer-field" type="text" spellcheck="false" autocomplete="off" placeholder="Customer">
+          </label>
+          <label class="field">
+            <span class="label">Also count this label <span class="optional">optional</span></span>
+            <input id="customer-label" type="text" spellcheck="false" autocomplete="off" placeholder="kind/customer-request">
+          </label>
+          <label class="field">
+            <span class="label">Priority field name</span>
+            <input id="priority-field" type="text" spellcheck="false" autocomplete="off" placeholder="Priority">
+          </label>
+          <label class="field">
+            <span class="label">Highlight priorities starting with</span>
+            <input id="critical-priority" type="text" spellcheck="false" autocomplete="off" placeholder="P0">
+          </label>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="savebar">
+    <p id="save-result" role="status"></p>
+    <button class="btn ghost" id="reset" type="button">Reset to defaults</button>
+    <button class="btn primary" id="save" type="button">Save</button>
+  </footer>
+
+  <script src="../shared/defaults.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

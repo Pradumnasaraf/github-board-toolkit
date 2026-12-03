@@ -1,0 +1,332 @@
+// Background script (service worker on Chromium, event page on Firefox).
+// It runs every GitHub GraphQL call so the token never reaches a page, and keeps
+// the toolbar count of the user's QA basket up to date.
+const api = typeof browser !== "undefined" && browser.runtime ? browser : chrome;
+
+const GRAPHQL_URL = "https://api.github.com/graphql";
+const CARD_TTL_MS = 2 * 60 * 1000;
+const BASKET_TTL_MS = 60 * 1000;
+const BATCH = 10;
+const CONCURRENCY = 4;
+const MAX_BASKET_ITEMS = 500;
+const ALARM = "refresh-basket";
+const ALARM_MINUTES = 5;
+
+// Defaults live in src/shared/defaults.js. Firefox loads it through the manifest's scripts list.
+if (typeof importScripts === "function") importScripts("../shared/defaults.js");
+/* global QGT_DEFAULTS */
+const DEFAULTS = QGT_DEFAULTS;
+
+// In-memory caches. A service worker can be stopped at any time, which only costs a refetch.
+const cardCache = new Map(); // "<field>|owner/repo#n" -> { ts, status, login, at }
+let basketCache = null; // { ts, data }
+let viewerLogin = null;
+
+function parseList(raw) {
+  return String(raw || "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+// "login = Name #colour" per line -> { login (lower case): { name, color } }. The colour is optional.
+function parseNames(raw) {
+  const out = {};
+  for (const line of String(raw || "").split("\n")) {
+    const m = line.match(/^\s*@?([A-Za-z0-9-]+)\s*[=:]\s*(.*?)\s*(#[0-9a-fA-F]{3,8})?\s*$/);
+    if (m && (m[2] || m[3])) out[m[1].toLowerCase()] = { name: m[2] || m[1], color: m[3] || null };
+  }
+  return out;
+}
+
+// The basket filter: hidden repositories plus the extra filter. Installs from before the
+// hidden-repositories setting kept one raw filter string, which still works until they save again.
+function basketFilter(s) {
+  if (s.hiddenRepos === undefined && s.basketFilter !== undefined) return String(s.basketFilter).trim();
+  const repos = parseList(s.hiddenRepos ?? DEFAULTS.hiddenRepos);
+  const extra = String(s.basketExtra ?? DEFAULTS.basketExtra).trim();
+  return [repos.length ? `-repo:${repos.join(",")}` : "", extra].filter(Boolean).join(" ");
+}
+
+async function getSettings() {
+  const s = await api.storage.local.get(["token", "field", "statuses", "project", "basketFilter", "hiddenRepos", "basketExtra", "names", "customerField", "customerLabel", "priorityField", "criticalPriority", "customerColor", "criticalColor", "customerOn", "criticalOn"]);
+  const [owner, number] = String(s.project || DEFAULTS.project).split("/");
+  return {
+    token: (s.token || "").trim(),
+    field: (s.field || DEFAULTS.field).trim(),
+    statuses: parseList(s.statuses ?? DEFAULTS.statuses),
+    owner,
+    number: parseInt(number, 10),
+    basketFilter: basketFilter(s),
+    names: parseNames(s.names ?? DEFAULTS.names),
+    // A switched-off highlight behaves exactly like an empty field name.
+    customerField: (s.customerOn ?? DEFAULTS.customerOn) ? (s.customerField ?? DEFAULTS.customerField).trim() : "",
+    customerLabel: (s.customerOn ?? DEFAULTS.customerOn) ? (s.customerLabel ?? DEFAULTS.customerLabel).trim() : "",
+    priorityField: (s.criticalOn ?? DEFAULTS.criticalOn) ? (s.priorityField ?? DEFAULTS.priorityField).trim() : "",
+    criticalPriority: (s.criticalOn ?? DEFAULTS.criticalOn) ? (s.criticalPriority ?? DEFAULTS.criticalPriority).trim() : "",
+    colors: { customer: s.customerColor || DEFAULTS.customerColor, critical: s.criticalColor || DEFAULTS.criticalColor },
+  };
+}
+
+async function graphql(token, query, variables = {}) {
+  const res = await fetch(GRAPHQL_URL, {
+    method: "POST",
+    headers: { Authorization: `bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ query, variables }),
+  });
+  if (res.status === 401) throw new Error("GitHub rejected the token (401). Replace it in the extension settings.");
+  if (res.status === 403 || res.status === 429) throw new Error("GitHub rate limit reached. Try again in a few minutes.");
+  if (!res.ok) throw new Error(`GitHub API responded with HTTP ${res.status}.`);
+  const json = await res.json();
+  if (json.errors && !json.data) throw new Error(json.errors.map((e) => e.message).join("; "));
+  return json.data || {};
+}
+
+// --- Who set each card's status --------------------------------------------------------------
+
+const ISSUE_FIELDS = `labels(first: 30) { nodes { name } }
+issueFieldValues(first: 30) { nodes {
+  ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } }
+  ... on IssueFieldTextValue { value field { ... on IssueFieldText { name } } }
+} }
+timelineItems(last: 100, itemTypes: [ISSUE_FIELD_CHANGED_EVENT, ISSUE_FIELD_ADDED_EVENT]) { nodes {
+  ... on IssueFieldChangedEvent { createdAt newValue actor { login } issueField { ... on IssueFieldSingleSelect { name } } }
+  ... on IssueFieldAddedEvent { createdAt value actor { login } issueField { ... on IssueFieldSingleSelect { name } } }
+} }`;
+
+// Owner, repository and number come from page links, so they go in as GraphQL variables, never into the query text.
+function batchQuery(keys) {
+  const defs = [];
+  const parts = [];
+  const variables = {};
+  keys.forEach((k, i) => {
+    const [, owner, repo, num] = k.match(/^([^/]+)\/([^#]+)#(\d+)$/);
+    defs.push(`$o${i}: String!, $r${i}: String!, $n${i}: Int!`);
+    parts.push(`i${i}: repository(owner: $o${i}, name: $r${i}) { issue(number: $n${i}) { ${ISSUE_FIELDS} } }`);
+    Object.assign(variables, { [`o${i}`]: owner, [`r${i}`]: repo, [`n${i}`]: Number(num) });
+  });
+  return { query: `query(${defs.join(", ")}) { ${parts.join("\n")} }`, variables };
+}
+
+function latestChange(nodes, field) {
+  const events = (nodes || []).filter((n) => n?.issueField?.name?.toLowerCase() === field.toLowerCase());
+  const last = events[events.length - 1];
+  if (!last) return { status: null };
+  return { status: last.newValue ?? last.value ?? null, login: last.actor?.login ?? "ghost", at: last.createdAt };
+}
+
+// Who set the status, plus the highlight flags: the customer name (or true for a label-only match)
+// and the critical priority value, when the issue has them.
+function summarize(issue, settings) {
+  const values = issue?.issueFieldValues?.nodes || [];
+  const fieldValue = (name) => {
+    const v = values.find((x) => x?.field?.name?.toLowerCase() === name.toLowerCase());
+    return v ? String(v.name ?? v.value ?? "").trim() : "";
+  };
+  const labels = (issue?.labels?.nodes || []).map((l) => l.name.toLowerCase());
+  const customerName = settings.customerField ? fieldValue(settings.customerField) : "";
+  const customer = customerName || (settings.customerLabel && labels.includes(settings.customerLabel.toLowerCase()) ? true : null);
+  const priority = settings.priorityField ? fieldValue(settings.priorityField) : "";
+  const critical = settings.criticalPriority && priority.toLowerCase().startsWith(settings.criticalPriority.toLowerCase()) ? priority : null;
+  return { ...latestChange(issue?.timelineItems?.nodes, settings.field), customer, critical };
+}
+
+// GitHub sometimes returns an empty timeline for an issue inside a large aliased query, with no error.
+// Small batches avoid most of it, and any empty answer is asked again on its own batch before it is trusted.
+async function fetchChanges(keys, settings) {
+  const { token } = settings;
+  const out = {};
+  const chunks = [];
+  for (let i = 0; i < keys.length; i += BATCH) chunks.push(keys.slice(i, i + BATCH));
+  const empty = [];
+  await runLimited(chunks, CONCURRENCY, async (chunk) => {
+    const { query, variables } = batchQuery(chunk);
+    const data = await graphql(token, query, variables);
+    chunk.forEach((k, j) => {
+      const issue = data[`i${j}`]?.issue;
+      if (issue?.timelineItems?.nodes?.length) out[k] = summarize(issue, settings);
+      else empty.push(k);
+    });
+  });
+  await runLimited(empty, CONCURRENCY, async (k) => {
+    const { query, variables } = batchQuery([k]);
+    const data = await graphql(token, query, variables);
+    out[k] = summarize(data.i0?.issue, settings);
+  });
+  return out;
+}
+
+async function runLimited(items, limit, fn) {
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) await fn(items[next++]);
+  });
+  await Promise.all(workers);
+}
+
+async function lookupCards(keys, settings) {
+  const { field } = settings;
+  const now = Date.now();
+  const result = {};
+  const missing = [];
+  for (const k of new Set(keys)) {
+    if (!/^[^/]+\/[^#]+#\d+$/.test(k)) continue;
+    const c = cardCache.get(`${field}|${k}`);
+    if (c && now - c.ts < CARD_TTL_MS) result[k] = c;
+    else missing.push(k);
+  }
+  const fresh = await fetchChanges(missing, settings);
+  for (const [k, v] of Object.entries(fresh)) {
+    const entry = { ts: now, ...v };
+    cardCache.set(`${field}|${k}`, entry);
+    result[k] = entry;
+  }
+  return result;
+}
+
+async function lookup(keys) {
+  const settings = await getSettings();
+  if (!settings.token) return { error: "no-token" };
+  try {
+    return { result: await lookupCards(keys, settings), statuses: settings.statuses, names: settings.names, colors: settings.colors };
+  } catch (e) {
+    return { error: String(e.message || e), result: {}, statuses: settings.statuses, names: settings.names };
+  }
+}
+
+// --- The user's basket -----------------------------------------------------------------------
+
+async function getViewer(token) {
+  if (!viewerLogin) viewerLogin = (await graphql(token, "query { viewer { login } }")).viewer.login;
+  return viewerLogin;
+}
+
+// The project filter bar addresses an issue field by its slug: "QA Status" -> qa-status.
+function fieldSlug(field) {
+  return field.toLowerCase().trim().replace(/\s+/g, "-");
+}
+
+function quote(value) {
+  return `"${String(value).replace(/"/g, "")}"`;
+}
+
+const ITEMS_QUERY = `query($owner: String!, $number: Int!, $q: String!, $after: String) {
+  organization(login: $owner) { projectV2(number: $number) { ...items } }
+}
+fragment items on ProjectV2 { url items(first: 100, after: $after, query: $q) {
+  pageInfo { hasNextPage endCursor }
+  nodes { content { ... on Issue { number title url state repository { nameWithOwner } } } }
+} }`;
+
+async function projectItems(settings, q) {
+  const { token, owner, number } = settings;
+  const out = [];
+  let url;
+  let after = null;
+  let query = ITEMS_QUERY;
+  for (;;) {
+    let project;
+    try {
+      const data = await graphql(token, query, { owner, number, q, after });
+      project = data.organization?.projectV2 ?? data.user?.projectV2;
+    } catch (e) {
+      // Not an organization: retry once as a user project.
+      if (query === ITEMS_QUERY && /organization/i.test(String(e.message))) {
+        query = ITEMS_QUERY.replace("organization(login: $owner)", "user(login: $owner)");
+        continue;
+      }
+      throw e;
+    }
+    if (!project) throw new Error(`Project ${owner}/${number} not found, or the token cannot read it.`);
+    url = project.url;
+    for (const n of project.items.nodes) if (n.content?.number) out.push(n.content);
+    if (!project.items.pageInfo.hasNextPage || out.length >= MAX_BASKET_ITEMS) return { items: out, url };
+    after = project.items.pageInfo.endCursor;
+  }
+}
+
+async function buildBasket() {
+  const settings = await getSettings();
+  if (!settings.token) return { error: "no-token" };
+  if (!settings.owner || !Number.isInteger(settings.number)) return { error: "no-board" };
+  if (!settings.statuses.length) return { error: "Add at least one status in the settings." };
+  const login = await getViewer(settings.token);
+  const q = `${settings.basketFilter} ${fieldSlug(settings.field)}:${settings.statuses.map(quote).join(",")}`.trim();
+  const { items, url } = await projectItems(settings, q);
+  const keys = items.map((it) => `${it.repository.nameWithOwner}#${it.number}`);
+  const who = await lookupCards(keys, settings);
+  const groups = settings.statuses.map((status) => ({ status, items: [] }));
+  items.forEach((it, i) => {
+    const w = who[keys[i]];
+    if (!w || w.login?.toLowerCase() !== login.toLowerCase()) return;
+    const g = groups.find((x) => x.status.toLowerCase() === String(w.status).toLowerCase());
+    if (g) g.items.push({ repo: it.repository.nameWithOwner, number: it.number, title: it.title, url: it.url, state: it.state, at: w.at, customer: w.customer, critical: w.critical });
+  });
+  for (const g of groups) g.items.sort((a, b) => a.at.localeCompare(b.at)); // longest held first
+  return { login, groups, project: `${settings.owner}/${settings.number}`, projectUrl: url, colors: settings.colors, updated: Date.now() };
+}
+
+async function setBadge(data) {
+  const n = data?.groups?.[0]?.items.length;
+  await api.action.setBadgeBackgroundColor({ color: "#16a34a" });
+  const setupNeeded = data?.error === "no-token" || data?.error === "no-board";
+  await api.action.setBadgeText({ text: n ? String(n) : data?.error && !setupNeeded ? "!" : "" });
+  await api.action.setTitle({
+    title: data?.groups
+      ? `QA GitHub Toolkit: ${data.groups.map((g) => `${g.items.length} ${g.status}`).join(", ")}`
+      : "QA GitHub Toolkit",
+  });
+}
+
+async function basket(force = false) {
+  if (!force && basketCache && Date.now() - basketCache.ts < BASKET_TTL_MS) return basketCache.data;
+  let data;
+  try {
+    data = await buildBasket();
+  } catch (e) {
+    data = { error: String(e.message || e) };
+  }
+  if (!data.error) {
+    basketCache = { ts: Date.now(), data };
+    // A snapshot in session storage lets the popup paint instantly, even after the worker restarts.
+    await api.storage.session?.set({ basketSnapshot: data });
+  }
+  await setBadge(data);
+  return data;
+}
+
+// --- Wiring ----------------------------------------------------------------------------------
+
+async function testToken(token) {
+  try {
+    const data = await graphql(String(token || "").trim(), "query { viewer { login } }");
+    return { login: data.viewer.login };
+  } catch (e) {
+    return { error: String(e.message || e) };
+  }
+}
+
+api.runtime.onMessage.addListener((msg, sender, reply) => {
+  // Only accept messages from this extension's own pages and content scripts.
+  if (sender.id !== api.runtime.id) return false;
+  if (msg?.type === "lookup") lookup(Array.isArray(msg.keys) ? msg.keys.slice(0, 1000) : []).then(reply);
+  else if (msg?.type === "basket") basket(msg.force === true).then(reply);
+  else if (msg?.type === "basketSnapshot") (api.storage.session ? api.storage.session.get("basketSnapshot") : Promise.resolve({})).then((s) => reply(s.basketSnapshot || null));
+  else if (msg?.type === "testToken") testToken(msg.token).then(reply);
+  else if (msg?.type === "openOptions") api.runtime.openOptionsPage().then(() => reply({}));
+  else return false;
+  return true;
+});
+
+function ensureAlarm() {
+  api.alarms.create(ALARM, { periodInMinutes: ALARM_MINUTES, delayInMinutes: 0.1 });
+}
+
+api.runtime.onInstalled.addListener(ensureAlarm);
+api.runtime.onStartup.addListener(ensureAlarm);
+api.alarms.onAlarm.addListener((a) => { if (a.name === ALARM) basket(true); });
+api.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  cardCache.clear();
+  basketCache = null;
+  if (changes.token) viewerLogin = null;
+  api.storage.session?.remove("basketSnapshot");
+  basket(true);
+});

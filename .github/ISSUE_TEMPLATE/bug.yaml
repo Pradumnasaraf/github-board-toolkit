@@ -1,0 +1,26 @@
+name: 🐛 Bug
+description: Something on the board, in the popup or in the settings does not work.
+title: "[BUG] <description>"
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and extension version
+      description: For example Chrome 131, extension 1.2.0 (shown at the top of the settings page).
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Please hide private repositories or customer names.
+    validations:
+      required: false

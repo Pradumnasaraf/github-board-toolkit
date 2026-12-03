@@ -1,0 +1,59 @@
+name: Release
+
+# Every push to main reads the Conventional Commits since the last tag:
+#   fix: -> patch, feat: -> minor, feat!: or "BREAKING CHANGE" -> major.
+# chore:, docs:, test: and the like do not release on their own.
+# When a release is due it bumps the version in manifest.json and package.json,
+# updates CHANGELOG.md, tags vX.Y.Z, and publishes a GitHub release with both builds.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Version, changelog and tag
+        id: changelog
+        uses: TriPSs/conventional-changelog-action@ee43def3241429afddab215ba89090cbf64fb45c # v6
+        with:
+          github-token: ${{ secrets.PA_TOKEN || secrets.GITHUB_TOKEN }}
+          version-file: "./manifest.json,./package.json,./package-lock.json"
+          git-message: "chore(release): {version}"
+          release-count: 0
+          skip-on-empty: true
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: steps.changelog.outputs.skipped == 'false'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Check and build
+        if: steps.changelog.outputs.skipped == 'false'
+        run: |
+          npm ci
+          npm run check
+
+      - name: Publish the GitHub release
+        if: steps.changelog.outputs.skipped == 'false'
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1
+        with:
+          token: ${{ secrets.PA_TOKEN || secrets.GITHUB_TOKEN }}
+          tag: ${{ steps.changelog.outputs.tag }}
+          name: ${{ steps.changelog.outputs.tag }}
+          body: ${{ steps.changelog.outputs.clean_changelog }}
+          artifacts: dist/*.zip

@@ -1,0 +1,102 @@
+/* Own line under the "repo #123" row of a board card. */
+.qgt-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0 2px; min-width: 0; }
+
+/* Solid pill in the person's colour: avatar, bold name, time since the change. */
+.qgt-badge {
+  --qgt-person: #38bdf8;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+  padding: 0 10px 0 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--qgt-person) 85%, #000);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.qgt-badge img {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px #fff;
+}
+.qgt-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.qgt-badge:not(.qgt-line .qgt-badge), .qgt-tag:not(.qgt-line .qgt-tag) { margin-left: 6px; }
+
+/* Customer and critical tags, same height as the owner badge. */
+.qgt-tag {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qgt-tag-customer {
+  background: color-mix(in srgb, var(--qgt-customer, #f97316) 14%, #fff);
+  color: color-mix(in srgb, var(--qgt-customer, #f97316) 70%, #000);
+  box-shadow: inset 0 0 0 1px var(--qgt-customer, #f97316);
+}
+.qgt-tag-critical { background: var(--qgt-critical, #dc2626); color: #fff; letter-spacing: 0.02em; }
+
+/* Card borders: orange for customer issues, red for critical ones. */
+[data-board-card-id].qgt-hl-customer { box-shadow: 0 0 0 2px var(--qgt-customer, #f97316) !important; }
+[data-board-card-id].qgt-hl-critical { box-shadow: 0 0 0 2px var(--qgt-critical, #dc2626) !important; }
+
+[data-color-mode="dark"] .qgt-tag-customer { background: color-mix(in srgb, var(--qgt-customer, #f97316) 16%, transparent); color: color-mix(in srgb, var(--qgt-customer, #f97316) 60%, #fff); }
+@media (prefers-color-scheme: dark) {
+  [data-color-mode="auto"] .qgt-tag-customer { background: color-mix(in srgb, var(--qgt-customer, #f97316) 16%, transparent); color: color-mix(in srgb, var(--qgt-customer, #f97316) 60%, #fff); }
+}
+
+#qgt-notice {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 9999;
+  max-width: 360px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  text-align: left;
+  color: #fff;
+  background: #121216;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .25);
+  cursor: pointer;
+}
+
+/* GitHub's own chip for a value we already show as a tag (only while the extension runs). */
+.qgt-hidden { display: none !important; }
+
+/* Copy-link button right after "repo #123". */
+.qgt-copy {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fgColor-muted, #59636e);
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.qgt-copy svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.qgt-copy:hover { background: var(--bgColor-neutral-muted, rgba(129, 139, 152, 0.15)); color: var(--fgColor-default, #1f2328); }
+.qgt-copy:focus-visible { outline: 2px solid var(--focus-outlineColor, #0969da); outline-offset: 1px; }
+.qgt-copy.qgt-copied { color: #1a7f37; }

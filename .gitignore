@@ -1,0 +1,13 @@
+# Build output and signing material
+dist/
+*.zip
+*.crx
+*.pem
+
+# Dependencies
+node_modules/
+
+# Local noise
+.DS_Store
+.idea/
+.vscode/

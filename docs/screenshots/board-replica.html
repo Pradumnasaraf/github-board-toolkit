@@ -1,0 +1,93 @@
+<!doctype html><html data-color-mode="light"><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../src/content/board-badges.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:11px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;color:#1f2328;background:#fff}
+.chrome{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid #d1d9e0;background:#f6f8fa}
+.chrome .ib{width:30px;height:30px;border:1px solid #d1d9e0;border-radius:6px;display:grid;place-items:center;color:#59636e;background:#fff}
+.logo{width:30px;height:30px;border-radius:50%;background:#1f2328}
+.crumb{font-size:13px}.crumb b{font-weight:600}.crumb span{color:#59636e;margin:0 6px}
+.spacer{flex:1}.search{width:240px;height:30px;border:1px solid #d1d9e0;border-radius:6px;background:#fff;color:#59636e;display:flex;align-items:center;padding:0 10px;font-size:12px}
+.me{width:30px;height:30px;border-radius:50%;background:#0ea5e9}
+.head{padding:10px 16px 0}.head h1{margin:0 0 8px;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
+.head h1 small{font-weight:400;color:#59636e;font-size:12px;margin-left:auto;display:flex;gap:6px;align-items:center}
+.tabs{display:flex;gap:2px;border-bottom:1px solid #d1d9e0;font-size:12px}
+.tab{padding:7px 12px;color:#59636e;display:flex;align-items:center;gap:6px;border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0}
+.tab::before{content:"";width:11px;height:11px;border:1.5px solid currentColor;border-radius:2px}
+.tab.on{color:#1f2328;font-weight:600;background:#fff;border-color:#d1d9e0;margin-bottom:-1px}
+.filter{margin:10px 16px;height:32px;border:1px solid #d1d9e0;border-radius:6px;display:flex;align-items:center;padding:0 10px;gap:8px;font-size:12px}
+.filter .q b{color:#0969da;font-weight:400}.filter .q i{font-style:normal;color:#0969da}.filter .n{margin-left:auto;color:#59636e}
+.view{border:1px solid #d1d9e0;border-radius:6px;padding:2px 10px;font-weight:600}
+.board{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:0 16px 16px;overflow:hidden;height:780px}
+.col{background:#f6f8fa;border:1px solid #d1d9e0;border-radius:8px;padding:8px;overflow:hidden}
+.colh{display:flex;align-items:center;gap:6px;font-weight:600;font-size:11.5px;margin:2px 2px 10px;white-space:nowrap}
+.colh .c{width:12px;height:12px;border-radius:50%;border:2px solid}
+.colh .k{background:#e7ebef;border-radius:999px;padding:0 6px;font-weight:500;color:#59636e;font-size:11px}
+.colh .a{margin-left:auto;color:#59636e;letter-spacing:1px}
+.stack{display:grid;gap:8px}
+[data-board-card-id]{background:#fff;border:1px solid #d1d9e0;border-radius:6px;padding:8px 10px;box-shadow:0 1px 0 rgba(31,35,40,.04)}
+.top{display:flex;align-items:center;justify-content:space-between;color:#59636e;font-size:10.5px}
+.top .ref{display:flex;align-items:center;gap:5px}
+.top .ref::before{content:"";width:12px;height:12px;border-radius:50%;border:1.5px solid #8250df}
+.av{width:18px;height:18px;border-radius:50%;flex:none}
+.title{margin:3px 0 5px;font-size:11.5px;line-height:1.35}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.ch{border-radius:999px;padding:0 6px;font-size:10px;font-weight:500;line-height:16px;white-space:nowrap}
+.bug{background:#ffebe9;color:#d1242f}.be{background:#ddf4ff;color:#0969da}.fe{background:#ddf4ff;color:#0969da}.sec{background:#8250df;color:#fff}.feat{background:#ddf4ff;color:#0969da}
+.pr{border:1px solid #d1d9e0;color:#59636e}.date{border:1px solid #d1d9e0;color:#59636e}.repo{border:1px solid #d1d9e0;color:#59636e}
+.p1{background:#fff8c5;color:#9a6700;border:1px solid #f0d97a}.p2{background:#fff8c5;color:#7d5a00;border:1px solid #eedc9a}.p0{background:#ffebe9;color:#d1242f;border:1px solid #ffcecb}
+.rel{background:#ddf4ff;color:#0969da;border:1px solid #b6e3ff}.cust{border:1px solid #d1d9e0;color:#59636e}
+</style></head><body>
+<div class="chrome"><span class="ib">≡</span><span class="logo"></span><span class="crumb"><b>acme-labs</b><span>/</span>Projects<span>/</span><b>QA Board</b> 🔒</span><span class="spacer"></span><span class="search">Type / to search</span><span class="ib">+</span><span class="ib">◷</span><span class="me"></span></div>
+<div class="head"><h1>QA Board <span style="color:#59636e;font-weight:400">🔒</span><small>Insights · Workflows 4</small></h1>
+<div class="tabs"><span class="tab">Backlog</span><span class="tab">Sprint</span><span class="tab">Platform</span><span class="tab on">QA</span><span class="tab">Releases</span><span class="tab">All issues</span></div></div>
+<div class="filter"><span class="q">status:<b>Done</b> -repo:<i>acme-labs/website,acme-labs/handbook,acme-labs/design</i></span><span class="n">412</span><span class="view">View</span></div>
+<div class="board" id="board"></div>
+<script>
+const av=(c,i)=>"data:image/svg+xml,"+encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='${c}'/><text x='16' y='21.5' font-family='Arial' font-size='15' font-weight='700' fill='white' text-anchor='middle'>${i}</text></svg>`);
+const ppl={sam:["Sam","#38bdf8"],alex:["Alex","#f472b6"],jo:["Jo","#a78bfa"]};
+const eng=["#64748b","#0f766e","#9333ea","#b45309","#0369a1","#be123c"];
+const lbl={bug:["Bug","bug"],be:["area/backend","be"],fe:["area/frontend","fe"],sec:["kind/security","sec"],feat:["Feature","feat"]};
+const pri={p0:["P0: Critical","p0"],p1:["P1: Must Have","p1"],p2:["P2: Should Have","p2"]};
+// [repo, num, title, labels, pr, created, closed, priority, release, owner, customer]
+const cols=[
+ ["Todo","#cf222e",14,[["api",1847,"Group sync must join existing groups only instead of creating them in every tenant",["bug","be","sec"],1902,"Oct 22, 2026","Oct 30, 2026","p1","2.2",null,"Globex"],
+  ["web",1651,"Export dialog returns an empty file when the table is filtered",["bug","be"],1652,"Nov 30, 2026","Dec 2, 2026","p1","2.2"],
+  ["api",2338,"Namespace rename leaves an orphan metadata row behind",["bug","be"],2339,"Dec 2, 2026","Dec 2, 2026","p2","2.1"],
+  ["web",2207,"Clicking a team in the sidebar does not apply the team filter",["bug","fe"],null,"Nov 3, 2026","Dec 3, 2026","p2","2.1"]]],
+ ["Triage","#bc4c00",1,[["sdk",58,"Token refresh: follow-ups after the new auth client",["feat","sec"],59,"Nov 27, 2026","Nov 27, 2026","p1","2.1"]]],
+ ["Waiting for clarification","#bf3989",35,[["web",1898,"Topology: support multi-step selection in the node action menu",["feat","fe"],1922,"Sep 3, 2026","Sep 22, 2026","p2","2.1","sam"],
+  ["api",1251,"Custom templates lose their declared argument order",["bug","be","fe"],1318,"Sep 21, 2026","Sep 28, 2026","p2","2.1","sam","Initech"],
+  ["web",1937,"Pausing a loop pauses the parent and nothing resumes it",["bug","be"],1977,"Sep 10, 2026","Sep 29, 2026","p2","2.1","sam"],
+  ["api",1981,"Pages that fail to load lose their labels and become editable",["bug","be"],1814,"Sep 24, 2026","Oct 5, 2026","p2","2.1","jo"]]],
+ ["In progress","#9a6700",4,[["api",1897,"Resuming a paused job and refused API calls are not audited",["bug","be","sec"],null,"Oct 23, 2026","Nov 30, 2026","p2","2.2","sam"],
+  ["web",2169,"Schedules are re-evaluated right after an error, recovery uses the next date",["bug","be"],2328,"Oct 22, 2026","Dec 1, 2026","p2","2.2","alex"],
+  ["api",1307,"Per-tenant storage cache may close a client that is still in use",["bug","be"],1309,"Dec 2, 2026","Dec 2, 2026","p0","2.2","sam","Umbrella"],
+  ["web",2328,"File explorer does not follow the active editor tab",["bug","fe"],2331,"Nov 30, 2026","Dec 2, 2026","p2","2.2","alex"]]],
+ ["Done","#1a7f37",128,[["sdk",368,"Add a batch query task with multiple outputs and parameter binding",["feat"],null,"Aug 28, 2024","Nov 18, 2024","p2","2.1"],
+  ["api",7488,"Support key-value pairs in multi-select inputs",["feat","be"],1634,"Apr 20, 2026","Jun 1, 2026","p1","2.0"],
+  ["api",8464,"Remaining issues from the June review",["feat","be"],null,"Jun 10, 2026","Jul 4, 2026","p1","2.0",null,"Globex"],
+  ["web",1024,"Stored XSS in case descriptions through a markdown link",["bug","fe","sec"],1857,"Aug 21, 2026","Aug 25, 2026","p0","2.0"]]],
+ ["No QA needed","#59636e",64,[["infra",6,"Create a new Postgres instance for the staging stack",["feat"],4,"Nov 12, 2024","Nov 26, 2024",null,"2.1"],
+  ["infra",41,"Preview stack uses an outdated database image",["be"],null,"Apr 22, 2025","May 26, 2025",null,"2.1"],
+  ["infra",88,"Delete old networks",["feat"],null,"May 21, 2025","May 30, 2025",null,"2.1"],
+  ["infra",101,"Remove the old metrics dashboards",["bug"],null,"Jun 2, 2025","Jun 5, 2025",null,"2.1"]]],
+];
+const copy=`<button class="qgt-copy" title="Copy issue link"><svg viewBox="0 0 16 16"><path d="M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5"/><path d="M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"/></svg></button>`;
+let k=0;const board=document.getElementById('board');
+for (const [name,color,count,cards] of cols){
+ const c=document.createElement('div');c.className='col';
+ c.innerHTML=`<div class="colh"><span class="c" style="border-color:${color}"></span>${name}<span class="k">${count}</span><span class="a">··· +</span></div><div class="stack"></div>`;
+ for (const [repo,num,title,labels,pr,created,closed,p,rel,owner,cust] of cards){
+  const crit=p==="p0";
+  let line="";
+  if(owner){const [n,col]=ppl[owner];line+=`<span class="qgt-badge" style="--qgt-person:${col}"><img src="${av(col,n[0])}" alt=""><span class="qgt-name">${n}</span></span>`;}
+  if(crit&&owner)line+=`<span class="qgt-tag qgt-tag-critical">P0</span>`;else if(crit)line+=`<span class="qgt-tag qgt-tag-critical">P0</span>`;
+  if(cust)line+=`<span class="qgt-tag qgt-tag-customer">Customer · ${cust}</span>`;
+  const cls=crit?"qgt-hl-critical":cust?"qgt-hl-customer":"";
+  const chips=[pr?`<span class="ch pr">⎇ #${pr}</span>`:"",...labels.map(l=>`<span class="ch ${lbl[l][1]}">${lbl[l][0]}</span>`),`<span class="ch date">Created: ${created}</span>`,`<span class="ch date">Closed: ${closed}</span>`,`<span class="ch repo">🔒 acme-labs/${repo}</span>`,(p&&!crit)?`<span class="ch ${pri[p][1]}">${pri[p][0]}</span>`:"",`<span class="ch rel">${rel}</span>`].join("");
+  c.querySelector('.stack').insertAdjacentHTML('beforeend',`<div data-board-card-id="${k++}" class="${cls}"><div class="top"><span class="ref">${repo} #${num}${copy}</span><img class="av" src="${av(eng[k%eng.length],"ABCDEFGHJK"[k%10])}" alt=""></div>${line?`<div class="qgt-line">${line}</div>`:""}<div class="title">${title}</div><div class="chips">${chips}</div></div>`);
+ }
+ board.append(c);
+}
+</script></body></html>

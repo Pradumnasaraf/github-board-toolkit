@@ -1,0 +1,191 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { event, fakeGitHub, issue, loadServiceWorker } from "./helpers/sandbox.mjs";
+
+describe("project filter", () => {
+  const { context } = loadServiceWorker();
+
+  test("field names become the filter bar slug", () => {
+    assert.equal(context.fieldSlug("QA Status"), "qa-status");
+    assert.equal(context.fieldSlug("  Doc   Status "), "doc-status");
+  });
+
+  test("values are quoted and cannot break out of their quotes", () => {
+    assert.equal(context.quote("In progress"), '"In progress"');
+    assert.equal(context.quote('evil" OR x:"y'), '"evil OR x:y"');
+  });
+
+  test("the basket asks the project for the filter plus the statuses", async () => {
+    const gh = fakeGitHub((q) => {
+      if (q.includes("viewer")) return { viewer: { login: "me" } };
+      return { organization: { projectV2: { url: "https://github.com/orgs/acme/projects/7", items: { pageInfo: { hasNextPage: false }, nodes: [] } } } };
+    });
+    const { send } = loadServiceWorker({ storage: { token: "t", project: "acme/7", basketFilter: "-repo:acme/docs" }, fetch: gh.fetch });
+    await send({ type: "basket", force: true });
+    const items = gh.calls.find((c) => c.query.includes("items(first: 100"));
+    assert.equal(items.variables.q, '-repo:acme/docs qa-status:"In progress","Waiting for clarification"');
+    assert.equal(items.variables.owner, "acme");
+    assert.equal(items.variables.number, 7);
+  });
+
+  test("hidden repositories and the extra filter build the basket query", async () => {
+    const gh = fakeGitHub((q) => {
+      if (q.includes("viewer")) return { viewer: { login: "me" } };
+      return { organization: { projectV2: { url: "u", items: { pageInfo: { hasNextPage: false }, nodes: [] } } } };
+    });
+    const { send } = loadServiceWorker({
+      storage: { token: "t", project: "acme/7", hiddenRepos: "acme/docs, acme/site", basketExtra: "label:bug", statuses: "Ready" },
+      fetch: gh.fetch,
+    });
+    await send({ type: "basket", force: true });
+    const items = gh.calls.find((c) => c.query.includes("items(first: 100"));
+    assert.equal(items.variables.q, '-repo:acme/docs,acme/site label:bug qa-status:"Ready"');
+  });
+
+  test("no hidden repositories and no extra filter leaves only the statuses", async () => {
+    const gh = fakeGitHub((q) => {
+      if (q.includes("viewer")) return { viewer: { login: "me" } };
+      return { organization: { projectV2: { url: "u", items: { pageInfo: { hasNextPage: false }, nodes: [] } } } };
+    });
+    const { send } = loadServiceWorker({ storage: { token: "t", project: "acme/7", hiddenRepos: "", statuses: "Ready" }, fetch: gh.fetch });
+    await send({ type: "basket", force: true });
+    assert.equal(gh.calls.find((c) => c.query.includes("items(first: 100")).variables.q, 'qa-status:"Ready"');
+  });
+});
+
+describe("issue queries", () => {
+  const { context } = loadServiceWorker();
+
+  test("page values travel as variables, never inside the query text", () => {
+    const { query, variables } = context.batchQuery(["acme/web#12", "acme/api#3"]);
+    assert.equal(variables.o0, "acme");
+    assert.equal(variables.r1, "api");
+    assert.equal(variables.n0, 12);
+    assert.ok(!query.includes("acme"));
+    assert.ok(query.includes("repository(owner: $o0, name: $r0)"));
+  });
+
+  test("lookups ignore keys that are not owner/repo#number", async () => {
+    const gh = fakeGitHub(() => ({}));
+    const { send } = loadServiceWorker({ storage: { token: "t" }, fetch: gh.fetch });
+    const res = await send({ type: "lookup", keys: ["not a key", "acme/web"] });
+    assert.deepEqual(JSON.parse(JSON.stringify(res.result)), {});
+    assert.equal(gh.calls.length, 0);
+  });
+
+  test("issues are asked for in batches of 10", async () => {
+    const gh = fakeGitHub((q, v) => {
+      const out = {};
+      for (const k of Object.keys(v).filter((x) => x.startsWith("n"))) {
+        out[`i${k.slice(1)}`] = { issue: issue({ events: [event("QA Status", "Done", "a", "2026-12-01T00:00:00Z")] }) };
+      }
+      return out;
+    });
+    const { send } = loadServiceWorker({ storage: { token: "t" }, fetch: gh.fetch });
+    const keys = Array.from({ length: 23 }, (_, i) => `acme/web#${i + 1}`);
+    const res = await send({ type: "lookup", keys });
+    assert.equal(Object.keys(res.result).length, 23);
+    assert.deepEqual(gh.calls.map((c) => Object.keys(c.variables).length / 3).sort((a, b) => a - b), [3, 10, 10]);
+  });
+
+  test("an issue GitHub returns empty inside a batch is asked again on its own", async () => {
+    let round = 0;
+    const gh = fakeGitHub((q, v) => {
+      round += 1;
+      const n = Object.keys(v).filter((x) => x.startsWith("n")).length;
+      const out = {};
+      for (let i = 0; i < n; i += 1) {
+        const silentGap = round === 1 && v[`n${i}`] === 2;
+        out[`i${i}`] = { issue: issue({ events: silentGap ? [] : [event("QA Status", "In progress", "bob", "2026-12-01T00:00:00Z")] }) };
+      }
+      return out;
+    });
+    const { send } = loadServiceWorker({ storage: { token: "t" }, fetch: gh.fetch });
+    const res = await send({ type: "lookup", keys: ["acme/web#1", "acme/web#2", "acme/web#3"] });
+    assert.equal(res.result["acme/web#2"].status, "In progress");
+    assert.equal(gh.calls.length, 2);
+    assert.deepEqual(gh.calls[1].variables, { o0: "acme", r0: "web", n0: 2 });
+  });
+
+  test("a second lookup within two minutes is served from the cache", async () => {
+    const gh = fakeGitHub(() => ({ i0: { issue: issue({ events: [event("QA Status", "Done", "a", "2026-12-01T00:00:00Z")] }) } }));
+    const { send } = loadServiceWorker({ storage: { token: "t" }, fetch: gh.fetch });
+    await send({ type: "lookup", keys: ["acme/web#1"] });
+    await send({ type: "lookup", keys: ["acme/web#1"] });
+    assert.equal(gh.calls.length, 1);
+  });
+
+  test("no token answers no-token without calling GitHub", async () => {
+    const gh = fakeGitHub(() => ({}));
+    const { send } = loadServiceWorker({ storage: {}, fetch: gh.fetch });
+    assert.equal((await send({ type: "lookup", keys: ["acme/web#1"] })).error, "no-token");
+    assert.equal(gh.calls.length, 0);
+  });
+});
+
+describe("basket", () => {
+  const items = [
+    { number: 1, title: "Old one", url: "u1", state: "OPEN", repository: { nameWithOwner: "acme/web" } },
+    { number: 2, title: "Someone else's", url: "u2", state: "OPEN", repository: { nameWithOwner: "acme/web" } },
+    { number: 3, title: "Newer one", url: "u3", state: "CLOSED", repository: { nameWithOwner: "acme/api" } },
+    { number: 4, title: "Waiting", url: "u4", state: "OPEN", repository: { nameWithOwner: "acme/api" } },
+  ];
+  const changes = {
+    "web#1": ["In progress", "me", "2026-11-01T00:00:00Z"],
+    "web#2": ["In progress", "other", "2026-11-02T00:00:00Z"],
+    "api#3": ["In progress", "Me", "2026-12-01T00:00:00Z"],
+    "api#4": ["Waiting for clarification", "me", "2026-11-15T00:00:00Z"],
+  };
+  const gh = () => fakeGitHub((q, v) => {
+    if (q.includes("viewer")) return { viewer: { login: "me" } };
+    if (q.includes("items(first: 100")) {
+      return { organization: { projectV2: { url: "https://p", items: { pageInfo: { hasNextPage: false }, nodes: items.map((content) => ({ content })) } } } };
+    }
+    const out = {};
+    for (const k of Object.keys(v).filter((x) => x.startsWith("n"))) {
+      const i = k.slice(1);
+      const [status, login, at] = changes[`${v[`r${i}`]}#${v[k]}`];
+      out[`i${i}`] = { issue: issue({ events: [event("QA Status", status, login, at)], fields: v[k] === 1 ? { Customer: { text: "Globex" } } : {} }) };
+    }
+    return out;
+  });
+
+  test("keeps only cards set by the signed-in user, grouped by status, longest held first", async () => {
+    const { send, browser } = loadServiceWorker({ storage: { token: "t", project: "acme/7" }, fetch: gh().fetch });
+    const res = JSON.parse(JSON.stringify(await send({ type: "basket", force: true })));
+    assert.equal(res.login, "me");
+    assert.deepEqual(res.groups.map((g) => g.status), ["In progress", "Waiting for clarification"]);
+    assert.deepEqual(res.groups[0].items.map((i) => i.number), [1, 3]);
+    assert.deepEqual(res.groups[1].items.map((i) => i.number), [4]);
+    assert.equal(res.groups[0].items[0].customer, "Globex");
+    assert.equal(browser.badge.text, "2");
+  });
+});
+
+describe("first use", () => {
+  test("without a board the basket asks for one and does not call GitHub", async () => {
+    const gh = fakeGitHub(() => ({ viewer: { login: "me" } }));
+    const { send, browser } = loadServiceWorker({ storage: { token: "t" }, fetch: gh.fetch });
+    assert.equal((await send({ type: "basket", force: true })).error, "no-board");
+    assert.equal(gh.calls.length, 0);
+    assert.equal(browser.badge.text, "");
+  });
+});
+
+describe("messages", () => {
+  test("messages from another extension are ignored", async () => {
+    const gh = fakeGitHub(() => ({}));
+    const { send } = loadServiceWorker({ storage: { token: "t" }, fetch: gh.fetch });
+    const res = await send({ type: "lookup", keys: ["acme/web#1"] }, { id: "someone-else" });
+    assert.deepEqual(res, { ignored: true });
+    assert.equal(gh.calls.length, 0);
+  });
+
+  test("the token goes only to the GitHub GraphQL endpoint", async () => {
+    const gh = fakeGitHub(() => ({ viewer: { login: "me" } }));
+    const { send } = loadServiceWorker({ storage: {}, fetch: gh.fetch });
+    await send({ type: "testToken", token: " secret " });
+    assert.equal(gh.calls[0].url, "https://api.github.com/graphql");
+    assert.equal(gh.calls[0].headers.Authorization, "bearer secret");
+  });
+});

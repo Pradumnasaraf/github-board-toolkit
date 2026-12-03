@@ -1,0 +1,24 @@
+{
+  "name": "qa-github-toolkit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tooling for the QA GitHub Toolkit browser extension. The extension itself has no build step and no runtime dependencies.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "lint": "eslint .",
+    "lint:ext": "node scripts/build.mjs --no-zip && web-ext lint --source-dir dist/firefox --warnings-as-errors",
+    "check": "npm run lint && npm test && npm run lint:ext && npm run build",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "web-ext": "^10.8.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

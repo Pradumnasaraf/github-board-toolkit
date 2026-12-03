@@ -1,0 +1,25 @@
+// Single source of truth for settings defaults. Loaded by the background script
+// (importScripts on Chromium, the scripts list on Firefox) and by the settings page.
+// eslint-disable-next-line no-unused-vars
+const QGT_DEFAULTS = Object.freeze({
+  field: "QA Status",
+  statuses: "In progress, Waiting for clarification",
+  // Set on first use in the settings: organization/board number, for example "acme/7".
+  project: "",
+  // Repositories the basket ignores, plus any extra filter in the board's own syntax.
+  hiddenRepos: "",
+  basketExtra: "",
+  // One "login = Name #colour" per line (colour optional). Logins not listed keep their login and get a colour from the palette.
+  names: "",
+  // Card highlights: issues with the Customer field set, and critical priority.
+  // customerLabel is an optional extra signal; empty means the field alone decides.
+  customerField: "Customer",
+  customerLabel: "",
+  priorityField: "Priority",
+  criticalPriority: "P0",
+  customerOn: true,
+  criticalOn: true,
+  customerColor: "#f97316",
+  criticalColor: "#dc2626",
+  staleDays: 3,
+});
