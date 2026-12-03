@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "QA GitHub Toolkit",
   "short_name": "QA Toolkit",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "QA helpers for GitHub Projects: who set each card's status, and the cards you hold one click away.",
   "minimum_chrome_version": "116",
   "permissions": [
