@@ -28,7 +28,7 @@ jobs:
 
       - name: Version, changelog and tag
         id: changelog
-        uses: TriPSs/conventional-changelog-action@ee43def3241429afddab215ba89090cbf64fb45c # v6
+        uses: TriPSs/conventional-changelog-action@469f0e5e35831fbd1962706f29f65daf0a5723f2 # v6.5.0
         with:
           github-token: ${{ secrets.PA_TOKEN || secrets.GITHUB_TOKEN }}
           version-file: "./manifest.json,./package.json,./package-lock.json"
