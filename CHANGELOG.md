@@ -1,4 +1,4 @@
-## [1.1.1](https://github.com/Pradumnasaraf/qa-github-toolkit/compare/v1.1.0...v1.1.1) (2026-12-03)
+## [1.1.1](https://github.com/Pradumnasaraf/qa-github-toolkit/releases/tag/v1.1.1) (2026-12-03)
 
 
 ### Bug Fixes
@@ -7,7 +7,7 @@
 
 
 
-# [1.1.0](https://github.com/Pradumnasaraf/qa-github-toolkit/compare/da21fca19c99f9dc0ccfecd364977ca9da9f0016...v1.1.0) (2026-12-03)
+# 1.1.0 (2026-12-03)
 
 
 ### Features
