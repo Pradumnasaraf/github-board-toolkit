@@ -1,5 +1,7 @@
 # QA GitHub Toolkit
 
+*Built at Kestra, where two of us share one QA board and needed to see at a glance who is testing what.*
+
 A browser extension that makes a GitHub project board work for QA. See who holds each card, spot customer and P0 issues at a glance, copy issue links in one click, and keep your own cards one click away in the toolbar.
 
 ![A project board with the extension on: owner badges, Customer and P0 highlights, and copy buttons](docs/screenshots/board.png)
