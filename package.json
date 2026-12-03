@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "lint:ext": "node scripts/build.mjs --no-zip && web-ext lint --source-dir dist/firefox --warnings-as-errors",
     "check": "npm run lint && npm test && npm run lint:ext && npm run build",
-    "test": "node --test test/"
+    "test": "node --test \"test/*.test.mjs\""
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
