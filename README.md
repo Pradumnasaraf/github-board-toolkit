@@ -109,7 +109,7 @@ docs/screenshots/               images used in this README
 ## Development
 
 ```bash
-nvm use            # Node 22
+nvm use            # Node 26 (LTS)
 npm install        # dev tools only; the extension has no runtime dependencies
 npm run check      # lint, tests, Mozilla's extension checker, then both zips
 ```
