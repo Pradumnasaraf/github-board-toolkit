@@ -4,7 +4,7 @@
 
 A browser extension that makes a GitHub project board work for QA. See who holds each card, spot customer and P0 issues at a glance, copy issue links in one click, and keep your own cards one click away in the toolbar.
 
-![A project board with the extension on: owner badges, Customer and P0 highlights, and copy buttons](docs/screenshots/board.png)
+![A project board with the extension on: owner badges, Customer and P0 colours, and copy buttons](docs/screenshots/board.png)
 
 <sub>Sample board with made-up data.</sub>
 
@@ -13,8 +13,8 @@ A browser extension that makes a GitHub project board work for QA. See who holds
 ### On the board
 
 - **Who holds the card.** Under each issue number, a badge in that person's colour shows who moved the card to its current status (for example In progress or Waiting for clarification). Hover it to see the exact date.
-- **Customer and P0 highlights.** Cards with the Customer field filled in, or the `kind/customer-request` label, get an orange border and a `Customer · Globex` tag. P0 cards get a red border and a `P0` tag. GitHub's own Customer and P0 chips are hidden while the extension runs, so nothing shows twice. Turn the extension off and they come back.
-- **Your own highlights.** Add rules in the settings, like *Decisions is Approved* or *Label is not kind/internal*: pick a label or field, *is* or *is not*, and a value from dropdowns, then a tag text and a colour. Matching cards get the tag, and the colour as their border when they have no Customer or P0 border. *Is not* also matches an empty field.
+- **Customer and P0 colours.** Cards with the Customer field filled in, or the `kind/customer-request` label, get an orange border and a `Customer · Globex` tag. P0 cards get a red border and a `P0` tag. GitHub's own Customer and P0 chips are hidden while the extension runs, so nothing shows twice. Turn the extension off and they come back.
+- **Your own rules.** Add rules in the settings, like *Decisions is Approved* or *Label is not kind/internal*: pick a label or field, *is* or *is not*, and a value from dropdowns, then a tag text and a colour. Matching cards get the tag, and the colour as their border when they have no Customer or P0 border. *Is not* also matches an empty field.
 - **Copy link.** A small copy button right after `repo #123` copies the issue URL and shows a short "Copied" message. It does not open the card or start a drag.
 
 ### In the toolbar
@@ -58,11 +58,11 @@ Run `npm install && npm run build`, then load `dist/qa-github-toolkit-<version>-
 | **Your board** | Organization and board number. Paste the board link into either box to fill both. Repositories to leave out of your basket, as chips. | kestra-io/15 |
 | **Statuses** | Which statuses mean someone holds a card. The first one drives the number on the icon. | In progress, Waiting for clarification |
 | **Names and colours** | Optional. The name and colour a person's badge shows. Everyone gets a badge either way. | none |
-| **Highlights** | A switch and a colour for Customer issues and for P0 issues. A card counts as a customer issue if its Customer field is filled in or it has the `kind/customer-request` label. Below them, **+ Add highlight** adds your own rules. | both on, orange and red, no rules |
+| **Card colours** | A switch and a colour for Customer issues and for P0 issues. A card counts as a customer issue if its Customer field is filled in or it has the `kind/customer-request` label. Below them, **+ Add rule** adds your own rules. | both on, orange and red, no rules |
 
 Field names (`QA Status`, `Customer`, `Priority`) and an extra filter in the board's own syntax are under **Advanced** in each section.
 
-Boxes for field names, statuses, priorities, labels, repositories, logins and highlight rules offer a dropdown of what your board uses, so you pick names instead of typing them. You can still type anything.
+Boxes for field names, statuses, priorities, labels, repositories, logins and your own rules offer a dropdown of what your board uses, so you pick names instead of typing them. You can still type anything.
 
 ## Troubleshooting
 
@@ -97,7 +97,7 @@ The token stays in your browser and goes only to `api.github.com`. No analytics,
 manifest.json                   single source manifest; the Firefox one is generated at build time
 src/
   background/service-worker.js  every GitHub call, caching, the basket and the icon number
-  content/board-badges.{js,css} badges, highlights and copy buttons on the board
+  content/board-badges.{js,css} badges, card colours and copy buttons on the board
   popup/                        the basket popup
   options/                      the settings page
   shared/defaults.js            default settings, used everywhere

@@ -7,7 +7,7 @@ QA GitHub Toolkit runs in your browser and talks only to GitHub.
 | Data | Where | Why |
 |---|---|---|
 | Your GitHub token | `chrome.storage.local`, this browser only | To call the GitHub API. |
-| Settings (board, statuses, hidden repositories, names and colours, highlights) | `chrome.storage.local` | To know what to show. |
+| Settings (board, statuses, hidden repositories, names and colours, card colours and rules) | `chrome.storage.local` | To know what to show. |
 | Last basket result | `chrome.storage.session`, cleared when the browser closes | So the popup opens instantly. |
 | Who set each card, per issue | Memory, about 2 minutes | To avoid asking GitHub twice. |
 

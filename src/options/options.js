@@ -196,7 +196,13 @@ $("add-person").addEventListener("click", () => addPersonRow().querySelector(".p
 
 // --- Your own highlights: Label or field, is / is not, value; stored as [{ target, op, value, text, color }]
 
-const RULE_COLORS = ["#8b5cf6", "#0ea5e9", "#14b8a6", "#eab308", "#ec4899", "#64748b"];
+const RULE_COLORS = ["#0ea5e9", "#14b8a6", "#eab308", "#ec4899", "#22c55e", "#64748b"];
+
+// A new rule takes the first colour not already used by Customer, P0 or another rule.
+function freeRuleColor() {
+  const used = new Set([ui.customerColor.value, ui.criticalColor.value, ...[...ui.rules.querySelectorAll(".r-color")].map((c) => c.value)].map((c) => c.toLowerCase()));
+  return RULE_COLORS.find((c) => !used.has(c)) || RULE_COLORS[ui.rules.children.length % RULE_COLORS.length];
+}
 
 // Rules saved before the three-part form kept one "match" string: a label, or "Field = value".
 function ruleParts(rule) {
@@ -218,7 +224,7 @@ function addRuleRow(rule = {}) {
   op.value = parts.op;
   value.value = parts.value;
   text.value = rule.text || "";
-  color.value = rule.color || RULE_COLORS[ui.rules.children.length % RULE_COLORS.length];
+  color.value = rule.color || freeRuleColor();
   const sync = () => {
     paintSwatch(color);
     row.style.setProperty("--swatch", color.value);
@@ -485,7 +491,7 @@ $("save").addEventListener("click", async () => {
   const unfinished = unfinishedRules();
   if (unfinished.length) {
     unfinished[0].querySelector(unfinished[0].querySelector(".r-target").value.trim() ? ".r-value" : ".r-target").focus();
-    return say(ui.saveResult, "Finish or remove the highlight marked in red: it needs a label or field and a value.", false);
+    return say(ui.saveResult, "Finish or remove the rule marked in red: it needs a label or field and a value.", false);
   }
 
   await api.storage.local.set({

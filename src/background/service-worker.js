@@ -52,7 +52,7 @@ function parseRules(raw) {
     }
     if (!target || !value) continue;
     const not = r.op === "not";
-    const color = /^#[0-9a-fA-F]{6}$/.test(r.color) ? r.color : "#8b5cf6";
+    const color = /^#[0-9a-fA-F]{6}$/.test(r.color) ? r.color : "#0ea5e9";
     const text = (typeof r.text === "string" ? r.text.trim() : "") || (not ? `Not ${value}` : value);
     const isLabel = target.toLowerCase() === "label";
     out.push({ target: isLabel ? "label" : "field", field: isLabel ? "" : target, value, not, text, color });

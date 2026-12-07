@@ -154,7 +154,7 @@ describe("your own highlights", () => {
     ])));
     assert.equal(list.length, 1);
     assert.equal(list[0].not, false);
-    assert.equal(list[0].color, "#8b5cf6");
+    assert.equal(list[0].color, "#0ea5e9");
   });
 
   test("anything that is not a list means no rules", () => {

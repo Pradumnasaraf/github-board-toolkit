@@ -50,22 +50,22 @@
   box-shadow: inset 0 0 0 1px var(--qgt-customer, #f97316);
 }
 .qgt-tag-rule {
-  background: color-mix(in srgb, var(--qgt-rule-tag, #8b5cf6) 14%, #fff);
-  color: color-mix(in srgb, var(--qgt-rule-tag, #8b5cf6) 70%, #000);
-  box-shadow: inset 0 0 0 1px var(--qgt-rule-tag, #8b5cf6);
+  background: color-mix(in srgb, var(--qgt-rule-tag, #0ea5e9) 14%, #fff);
+  color: color-mix(in srgb, var(--qgt-rule-tag, #0ea5e9) 70%, #000);
+  box-shadow: inset 0 0 0 1px var(--qgt-rule-tag, #0ea5e9);
 }
 .qgt-tag-critical { background: var(--qgt-critical, #dc2626); color: #fff; letter-spacing: 0.02em; }
 
 /* Card borders: orange for customer issues, red for critical ones, the rule's colour for your own highlights. */
-[data-board-card-id].qgt-hl-rule { box-shadow: 0 0 0 2px var(--qgt-rule, #8b5cf6) !important; }
+[data-board-card-id].qgt-hl-rule { box-shadow: 0 0 0 2px var(--qgt-rule, #0ea5e9) !important; }
 [data-board-card-id].qgt-hl-customer { box-shadow: 0 0 0 2px var(--qgt-customer, #f97316) !important; }
 [data-board-card-id].qgt-hl-critical { box-shadow: 0 0 0 2px var(--qgt-critical, #dc2626) !important; }
 
 [data-color-mode="dark"] .qgt-tag-customer { background: color-mix(in srgb, var(--qgt-customer, #f97316) 16%, transparent); color: color-mix(in srgb, var(--qgt-customer, #f97316) 60%, #fff); }
-[data-color-mode="dark"] .qgt-tag-rule { background: color-mix(in srgb, var(--qgt-rule-tag, #8b5cf6) 16%, transparent); color: color-mix(in srgb, var(--qgt-rule-tag, #8b5cf6) 60%, #fff); }
+[data-color-mode="dark"] .qgt-tag-rule { background: color-mix(in srgb, var(--qgt-rule-tag, #0ea5e9) 16%, transparent); color: color-mix(in srgb, var(--qgt-rule-tag, #0ea5e9) 60%, #fff); }
 @media (prefers-color-scheme: dark) {
   [data-color-mode="auto"] .qgt-tag-customer { background: color-mix(in srgb, var(--qgt-customer, #f97316) 16%, transparent); color: color-mix(in srgb, var(--qgt-customer, #f97316) 60%, #fff); }
-  [data-color-mode="auto"] .qgt-tag-rule { background: color-mix(in srgb, var(--qgt-rule-tag, #8b5cf6) 16%, transparent); color: color-mix(in srgb, var(--qgt-rule-tag, #8b5cf6) 60%, #fff); }
+  [data-color-mode="auto"] .qgt-tag-rule { background: color-mix(in srgb, var(--qgt-rule-tag, #0ea5e9) 16%, transparent); color: color-mix(in srgb, var(--qgt-rule-tag, #0ea5e9) 60%, #fff); }
 }
 
 #qgt-notice {

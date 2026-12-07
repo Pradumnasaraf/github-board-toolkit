@@ -119,24 +119,24 @@
     <section class="panel">
       <div class="panel-head">
         <span class="step">05</span>
-        <h2>Highlights</h2>
+        <h2>Card colours</h2>
         <p>Give important cards a coloured border and a tag on the board.</p>
       </div>
       <div class="toggle-row">
         <label class="swatch" title="Pick a colour"><input type="color" id="customer-color" aria-label="Customer colour"><span></span></label>
         <div class="toggle-text"><strong>Customer issues</strong><small>Cards with the Customer field filled in or the label under Advanced</small></div>
-        <label class="switch"><input type="checkbox" id="customer-on" role="switch" aria-label="Highlight customer issues"><span></span></label>
+        <label class="switch"><input type="checkbox" id="customer-on" role="switch" aria-label="Colour customer issues"><span></span></label>
       </div>
       <div class="toggle-row">
         <label class="swatch" title="Pick a colour"><input type="color" id="critical-color" aria-label="P0 colour"><span></span></label>
         <div class="toggle-text"><strong>P0 issues</strong><small>Cards whose Priority is P0</small></div>
-        <label class="switch"><input type="checkbox" id="critical-on" role="switch" aria-label="Highlight P0 issues"><span></span></label>
+        <label class="switch"><input type="checkbox" id="critical-on" role="switch" aria-label="Colour P0 issues"><span></span></label>
       </div>
       <div class="rules-block">
-        <strong class="sub">Your own highlights</strong>
+        <strong class="sub">Your own rules</strong>
         <p class="help">Pick a label or a field, then <em>is</em> or <em>is not</em>, then a value. Matching cards get the tag and, if they have no Customer or P0 border, the colour as their border. <em>Is not</em> also matches cards where the field is empty.</p>
         <div class="rules" id="rules" role="list"></div>
-        <button class="btn add" id="add-rule" type="button"><span aria-hidden="true">+</span> Add highlight</button>
+        <button class="btn add" id="add-rule" type="button"><span aria-hidden="true">+</span> Add rule</button>
       </div>
       <template id="rule-tpl">
         <div class="rule" role="listitem">
@@ -147,7 +147,7 @@
             <option value="not">is not</option>
           </select>
           <input type="text" class="r-value" data-options="value" spellcheck="false" autocomplete="off" placeholder="Value" aria-label="Value">
-          <button class="icon-x" type="button" aria-label="Remove highlight">×</button>
+          <button class="icon-x" type="button" aria-label="Remove rule">×</button>
           <input type="text" class="r-text" spellcheck="false" autocomplete="off" placeholder="Tag text (optional)" aria-label="Tag text">
           <span class="chip-preview" aria-hidden="true"></span>
         </div>
@@ -168,7 +168,7 @@
             <input id="priority-field" data-options="field" type="text" spellcheck="false" autocomplete="off" placeholder="Priority">
           </label>
           <label class="field">
-            <span class="label">Highlight priorities starting with</span>
+            <span class="label">Colour priorities starting with</span>
             <input id="critical-priority" data-options="priority" type="text" spellcheck="false" autocomplete="off" placeholder="P0">
           </label>
         </div>
