@@ -9,7 +9,7 @@ GitHub Board Toolkit runs in your browser and talks only to GitHub.
 | Your GitHub token | `chrome.storage.local`, this browser only | To call the GitHub API. |
 | Settings (board, statuses, hidden repositories, names and colours, card colours and rules) | `chrome.storage.local` | To know what to show. |
 | Last My cards result | `chrome.storage.session`, cleared when the browser closes | So the popup opens instantly. |
-| Who set each card, per issue | Memory, about 2 minutes | To avoid asking GitHub twice. |
+| Who set each card and its tags, per issue | Memory and `chrome.storage.session`, up to 30 minutes, cleared when the browser closes or the settings change | So a board reload draws at once, and GitHub is not asked twice within 2 minutes. |
 | The board's labels, fields, repositories and assignees | Memory, about 10 minutes | To fill the dropdowns in the settings. |
 
 ## What it sends

@@ -227,6 +227,14 @@ describe("suggestions for the settings", () => {
 });
 
 describe("fewer GitHub calls", () => {
+  test("with badges and card colours off the board asks GitHub nothing", async () => {
+    const gh = fakeGitHub(() => ({}));
+    const { send } = loadServiceWorker({ storage: { token: "t", badgesOn: false, coloursOn: false }, fetch: gh.fetch });
+    const res = await send({ type: "lookup", keys: ["acme-labs/api#1"] });
+    assert.equal(gh.calls.length, 0);
+    assert.equal(res.features.copy, true);
+  });
+
   const board = (nodes = []) => ({ organization: { projectV2: { url: "u", field: null, items: { pageInfo: { hasNextPage: false }, nodes } } } });
 
   test("card lookups ask for labels and fields only when a rule reads them", async () => {
@@ -276,6 +284,13 @@ describe("My cards switch", () => {
     const { browser, context } = loadServiceWorker({ storage: {} });
     await context.applyCardsSwitch();
     assert.equal(browser.badge.popup, "src/popup/popup.html");
+  });
+
+  test("the refresh timer is created once, not again on every worker start", async () => {
+    const { browser, context } = loadServiceWorker({ storage: {} });
+    await context.applyCardsSwitch();
+    await context.applyCardsSwitch();
+    assert.equal(browser.api.alarms.created, 1);
   });
 });
 

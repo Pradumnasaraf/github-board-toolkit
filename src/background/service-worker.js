@@ -294,6 +294,8 @@ async function lookupCached(keys) {
 async function lookup(keys) {
   const settings = await getSettings();
   if (!settings.token) return { error: "no-token" };
+  // With badges and card colours both off, the board shows only the copy button: nothing to ask.
+  if (!settings.features.badges && !settings.rules.length) return { result: {}, statuses: settings.statuses, names: settings.names, features: settings.features };
   try {
     return { result: await lookupCards(keys, settings), statuses: settings.statuses, names: settings.names, features: settings.features };
   } catch (e) {
@@ -509,12 +511,21 @@ api.runtime.onMessage.addListener((msg, sender, reply) => {
 });
 
 // With My cards on, the icon opens the popup and an alarm keeps its number fresh. With it off, the
-// icon opens the settings, there is no number, and nothing runs in the background.
-async function applyCardsSwitch() {
+// icon opens the settings, there is no number, and nothing runs in the background. Calls run one
+// after another, so two of them never both create the alarm.
+let switching = Promise.resolve();
+function applyCardsSwitch() {
+  switching = switching.then(applyCardsSwitchNow, applyCardsSwitchNow);
+  return switching;
+}
+
+async function applyCardsSwitchNow() {
   const { features } = await getSettings();
   await api.action.setPopup({ popup: features.cards ? "src/popup/popup.html" : "" });
-  if (features.cards) api.alarms.create(ALARM, { periodInMinutes: ALARM_MINUTES, delayInMinutes: 0.1 });
-  else {
+  // Created only when missing: creating it again would restart the timer on every worker start.
+  if (features.cards) {
+    if (!(await api.alarms.get(ALARM))) api.alarms.create(ALARM, { periodInMinutes: ALARM_MINUTES, delayInMinutes: 0.1 });
+  } else {
     await api.alarms.clear(ALARM);
     await setBadge({ error: "off" });
   }

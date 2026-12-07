@@ -82,10 +82,10 @@ Pull the latest code (`git pull`), then click the reload icon on the extension c
 ## How it works
 
 1. The board script finds the cards on screen.
-2. The background script asks GitHub's GraphQL API about them: 10 issues per request, 4 requests at a time, only the data your settings need, kept for 2 minutes. The latest change of your status field tells who set it and when.
+2. It draws what it already knows at once, then asks GitHub's GraphQL API for fresh answers: 10 issues per request, 4 requests at a time, only the data your settings need. Answers are reused for 2 minutes and kept until the browser closes, for up to 30 minutes, so a reload draws straight away. The latest change of your status field tells who set it and when.
 3. GitHub sometimes returns an issue's history empty inside a larger request. Empty answers are asked again on their own, so no card is skipped.
-4. A hidden board tab asks GitHub for nothing until you come back to it.
-5. My cards asks the board for the cards in your statuses and keeps the ones you set. It refreshes every 5 minutes.
+4. A hidden board tab asks GitHub for nothing until you come back to it. With badges and card colours both off, the board asks nothing at all.
+5. My cards asks the board for the cards in your statuses and keeps the ones you set. It refreshes every 5 minutes, and not at all when switched off.
 6. The settings dropdowns read the board once and keep it for 10 minutes.
 
 ## Privacy

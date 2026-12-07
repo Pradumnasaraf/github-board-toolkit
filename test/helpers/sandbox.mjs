@@ -42,7 +42,13 @@ export function fakeBrowser({ storage = {}, session = {}, extensionId = "test-ex
         },
         onChanged: listenerSlot(),
       },
-      alarms: { create: () => {}, clear: async () => true, onAlarm: listenerSlot() },
+      alarms: {
+        created: 0,
+        create(name) { this.created++; this.names = [...(this.names || []), name]; },
+        get: async function (name) { return this.names?.includes(name) ? { name } : undefined; },
+        clear: async function (name) { this.names = (this.names || []).filter((n) => n !== name); return true; },
+        onAlarm: listenerSlot(),
+      },
       action: {
         onClicked: listenerSlot(),
         setPopup: async ({ popup }) => { badge.popup = popup; },
