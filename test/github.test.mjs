@@ -163,9 +163,10 @@ describe("basket", () => {
 });
 
 describe("first use", () => {
-  test("without a board the basket asks for one and does not call GitHub", async () => {
+  test("with the board cleared the basket asks for one and does not call GitHub", async () => {
     const gh = fakeGitHub(() => ({ viewer: { login: "me" } }));
-    const { send, browser } = loadServiceWorker({ storage: { token: "t" }, fetch: gh.fetch });
+    // Emptying both board boxes in the settings saves "/".
+    const { send, browser } = loadServiceWorker({ storage: { token: "t", project: "/" }, fetch: gh.fetch });
     assert.equal((await send({ type: "basket", force: true })).error, "no-board");
     assert.equal(gh.calls.length, 0);
     assert.equal(browser.badge.text, "");

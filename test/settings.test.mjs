@@ -43,10 +43,10 @@ describe("settings defaults", () => {
     const s = plain(await context.getSettings());
     assert.equal(s.field, "QA Status");
     assert.deepEqual(s.statuses, ["In progress", "Waiting for clarification"]);
-    assert.equal(s.owner, "");
-    assert.equal(s.number, null); // NaN after the JSON round trip: no board until the user sets one
+    assert.equal(s.owner, "kestra-io");
+    assert.equal(s.number, 15);
     assert.equal(s.customerField, "Customer");
-    assert.equal(s.customerLabel, "");
+    assert.equal(s.customerLabel, "kind/customer-request");
     assert.equal(s.criticalPriority, "P0");
     assert.deepEqual(plain(s.names), {});
     assert.equal(s.basketFilter, "");

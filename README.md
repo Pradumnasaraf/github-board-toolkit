@@ -45,7 +45,7 @@ Run `npm install && npm run build`, then load `dist/qa-github-toolkit-<version>-
 1. Click the extension icon, then **Open settings**.
 2. Paste a GitHub token and click **Connect**. The quickest way to get one is `gh auth token | pbcopy` in a terminal. A classic token with `repo` and `read:project`, or a fine-grained token with *Issues: read* and organization *Projects: read*, also works.
 3. Reload your project board.
-4. Back in the settings, add your **organization** and **board number** (or paste the board link) and click **Save**. That is all the basket needs.
+4. The board is set to `kestra-io/15`. To use another one, change the **organization** and **board number** in the settings (or paste the board link) and click **Save**.
 
 ## Settings
 
@@ -54,10 +54,10 @@ Run `npm install && npm run build`, then load `dist/qa-github-toolkit-<version>-
 | Section | What you set | Default |
 |---|---|---|
 | **Connect GitHub** | Your token. **Connect** checks it and saves it. | none |
-| **Your board** | Organization and board number. Paste the board link into either box to fill both. Repositories to leave out of your basket, as chips. | none, set on first use |
+| **Your board** | Organization and board number. Paste the board link into either box to fill both. Repositories to leave out of your basket, as chips. | kestra-io/15 |
 | **Statuses** | Which statuses mean someone holds a card. The first one drives the number on the icon. | In progress, Waiting for clarification |
 | **Names and colours** | Optional. The name and colour a person's badge shows. Everyone gets a badge either way. | none |
-| **Highlights** | A switch and a colour for Customer issues and for P0 issues. | both on, orange and red |
+| **Highlights** | A switch and a colour for Customer issues and for P0 issues. A card counts as a customer issue if its Customer field is filled in or it has the `kind/customer-request` label. | both on, orange and red |
 
 Field names (`QA Status`, `Customer`, `Priority`) and an extra filter in the board's own syntax are under **Advanced** in each section.
 

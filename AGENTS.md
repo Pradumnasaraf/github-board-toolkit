@@ -51,7 +51,7 @@ npm run build    # dist/chrome, dist/firefox and the zips
 
 ## This repository is public
 
-- Never commit organization-specific data: private repository names, teammates' GitHub logins, customer names, board numbers or real board screenshots. Defaults stay empty; each user sets their board in the settings.
+- Never commit organization-specific data: private repository names, teammates' GitHub logins, customer names, or real board screenshots. The one exception is the defaults in `src/shared/defaults.js`: the board (`kestra-io/15`) and the customer label (`kind/customer-request`) are set on purpose so the team needs no setup. Anyone can change them in the settings.
 - Tests and docs use made-up data (`acme-labs`, Sam, Alex, Globex, Initech, Umbrella).
 - New README screenshots come from `docs/screenshots/board-replica.html` or from the popup and settings pages with stubbed sample data, never from a real board.
 

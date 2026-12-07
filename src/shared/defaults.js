@@ -4,17 +4,17 @@
 const QGT_DEFAULTS = Object.freeze({
   field: "QA Status",
   statuses: "In progress, Waiting for clarification",
-  // Set on first use in the settings: organization/board number, for example "acme/7".
-  project: "",
+  // Organization/board number. Anyone can change it in the settings.
+  project: "kestra-io/15",
   // Repositories the basket ignores, plus any extra filter in the board's own syntax.
   hiddenRepos: "",
   basketExtra: "",
   // One "login = Name #colour" per line (colour optional). Logins not listed keep their login and get a colour from the palette.
   names: "",
   // Card highlights: issues with the Customer field set, and critical priority.
-  // customerLabel is an optional extra signal; empty means the field alone decides.
+  // customerLabel also counts as a customer issue, for cards where the field was not filled in.
   customerField: "Customer",
-  customerLabel: "",
+  customerLabel: "kind/customer-request",
   priorityField: "Priority",
   criticalPriority: "P0",
   customerOn: true,
