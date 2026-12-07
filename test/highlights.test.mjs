@@ -3,14 +3,7 @@ import { describe, test } from "node:test";
 import { event, issue, loadServiceWorker } from "./helpers/sandbox.mjs";
 
 const { context } = loadServiceWorker();
-const settings = (over = {}) => ({
-  field: "QA Status",
-  customerField: "Customer",
-  customerLabel: "",
-  priorityField: "Priority",
-  criticalPriority: "P0",
-  ...over,
-});
+const settings = (over = {}) => ({ field: "QA Status", rules: [], ...over });
 const summarize = (i, s = settings()) => JSON.parse(JSON.stringify(context.summarize(i, s)));
 
 describe("who set the status", () => {
@@ -22,7 +15,7 @@ describe("who set the status", () => {
         event("Stage", "Done", "carol", "2026-12-03T10:00:00Z"),
       ],
     });
-    assert.deepEqual(summarize(i), { status: "In progress", login: "bob", at: "2026-12-02T10:00:00Z", customer: null, critical: null });
+    assert.deepEqual(summarize(i), { status: "In progress", login: "bob", name: null, at: "2026-12-02T10:00:00Z", tags: [] });
   });
 
   test("a first value set through IssueFieldAddedEvent counts", () => {
@@ -41,57 +34,176 @@ describe("who set the status", () => {
   });
 });
 
-describe("customer highlight", () => {
-  test("the Customer field gives the customer name", () => {
-    assert.equal(summarize(issue({ fields: { Customer: { text: "Globex" } } })).customer, "Globex");
+describe("the board's own Status column", () => {
+  const moved = (status, login, at, owner = "acme-labs", number = 7) => ({ createdAt: at, status, actor: { login }, project: { number, owner: { login: owner } } });
+  const onBoard = (over = {}) => settings({ field: "Status", owner: "acme-labs", number: 7, ...over });
+
+  test("a Status change on this board says who moved the card", () => {
+    const i = issue({ events: [moved("Todo", "alexk", "2026-12-01T10:00:00Z"), moved("In progress", "samlee", "2026-12-02T10:00:00Z")] });
+    const r = summarize(i, onBoard());
+    assert.deepEqual([r.status, r.login, r.at], ["In progress", "samlee", "2026-12-02T10:00:00Z"]);
   });
 
-  test("an empty Customer field is not a customer issue", () => {
-    assert.equal(summarize(issue({ fields: { Customer: { text: "   " } } })).customer, null);
+  test("Status changes on other boards are ignored", () => {
+    const i = issue({ events: [moved("In progress", "samlee", "2026-12-02T10:00:00Z", "acme-labs", 9), moved("Done", "alexk", "2026-12-03T10:00:00Z", "globex", 7)] });
+    assert.equal(summarize(i, onBoard()).status, null);
   });
 
-  test("the label is ignored while no label is configured", () => {
-    assert.equal(summarize(issue({ labels: ["kind/customer-request"] })).customer, null);
+  test("an issue field setting ignores the board's Status column", () => {
+    const i = issue({ events: [event("QA Status", "Todo", "alexk", "2026-12-01T10:00:00Z"), moved("Done", "samlee", "2026-12-05T10:00:00Z")] });
+    assert.equal(summarize(i, onBoard({ field: "QA Status" })).status, "Todo");
   });
 
-  test("a configured label marks the issue when the field is empty", () => {
-    const s = settings({ customerLabel: "kind/customer-request" });
-    assert.equal(summarize(issue({ labels: ["Kind/Customer-Request"] }), s).customer, true);
-  });
-
-  test("the field name wins over the label", () => {
-    const s = settings({ customerLabel: "kind/customer-request" });
-    const i = issue({ fields: { Customer: { text: "Initech" } }, labels: ["kind/customer-request"] });
-    assert.equal(summarize(i, s).customer, "Initech");
-  });
-
-  test("clearing the field name turns the highlight off", () => {
-    assert.equal(summarize(issue({ fields: { Customer: { text: "Initech" } } }), settings({ customerField: "" })).customer, null);
+  test("events that arrive out of order still give the latest change", () => {
+    const i = issue({ events: [moved("Done", "alexk", "2026-12-04T10:00:00Z"), moved("In progress", "samlee", "2026-12-02T10:00:00Z")] });
+    assert.equal(summarize(i, onBoard()).status, "Done");
   });
 });
 
-describe("critical highlight", () => {
-  test("P0 matches by prefix", () => {
-    assert.equal(summarize(issue({ fields: { Priority: "P0: Critical" } })).critical, "P0: Critical");
+describe("who set the status: name", () => {
+  test("the first word of the GitHub name comes along for the badge", () => {
+    const e = event("QA Status", "In progress", "samlee", "2026-12-02T10:00:00Z");
+    e.actor.name = "Sam Lee";
+    assert.equal(summarize(issue({ events: [e] })).name, "Sam");
+  });
+});
+
+describe("card colour rules", () => {
+  const tagsOf = (i, list) => summarize(i, settings({ rules: context.parseRules(list) })).tags;
+  const customer = { target: "Customer", op: "any", text: "Customer", color: "#f97316" };
+  const p0 = { target: "Priority", op: "starts", value: "P0", text: "P0", color: "#dc2626" };
+
+  test("has any value adds the card's own value to the tag", () => {
+    assert.deepEqual(tagsOf(issue({ fields: { Customer: { text: "Globex" } } }), [customer]), [{ text: "Customer · Globex", color: "#f97316", value: "Globex" }]);
   });
 
-  test("P1 is not critical", () => {
-    assert.equal(summarize(issue({ fields: { Priority: "P1: Must Have" } })).critical, null);
+  test("has any value skips an empty field", () => {
+    assert.deepEqual(tagsOf(issue({ fields: { Customer: { text: "   " } } }), [customer]), []);
+    assert.deepEqual(tagsOf(issue(), [customer]), []);
   });
 
-  test("the prefix matches case-insensitively", () => {
-    assert.equal(summarize(issue({ fields: { Priority: "p0 - urgent" } })).critical, "p0 - urgent");
+  test("starts with matches the start of the value, case-insensitively", () => {
+    assert.equal(tagsOf(issue({ fields: { Priority: "p0 - urgent" } }), [p0]).length, 1);
+    assert.equal(tagsOf(issue({ fields: { Priority: "P1: Must Have" } }), [p0]).length, 0);
+    assert.equal(tagsOf(issue(), [p0]).length, 0);
   });
 
-  test("another configured value works, for example P1", () => {
-    assert.equal(summarize(issue({ fields: { Priority: "P1: Must Have" } }), settings({ criticalPriority: "P1" })).critical, "P1: Must Have");
+  test("the first matching rule comes first, so it colours the border", () => {
+    const i = issue({ fields: { Priority: "P0: Critical", Customer: { text: "Initech" } } });
+    assert.deepEqual(tagsOf(i, [p0, customer]).map((t) => t.color), ["#dc2626", "#f97316"]);
+    assert.deepEqual(tagsOf(i, [customer, p0]).map((t) => t.color), ["#f97316", "#dc2626"]);
   });
 
-  test("an empty value turns the highlight off", () => {
-    assert.equal(summarize(issue({ fields: { Priority: "P0: Critical" } }), settings({ criticalPriority: "" })).critical, null);
+  test("a Customer field and a customer label with the same tag and colour show once", () => {
+    const label = { target: "Label", op: "is", value: "kind/customer-request", text: "Customer", color: "#f97316" };
+    const both = issue({ fields: { Customer: { text: "Initech" } }, labels: ["kind/customer-request"] });
+    assert.deepEqual(tagsOf(both, [customer, label]).map((t) => t.text), ["Customer · Initech"]);
+    assert.deepEqual(tagsOf(issue({ labels: ["Kind/Customer-Request"] }), [customer, label]).map((t) => t.text), ["Customer"]);
+    // The label rule first still keeps the customer's name.
+    assert.deepEqual(tagsOf(both, [label, customer]), [{ text: "Customer · Initech", color: "#f97316", value: "Initech" }]);
   });
 
-  test("no priority field on the issue is not critical", () => {
-    assert.equal(summarize(issue()).critical, null);
+  test("Show value adds the card's value to an is rule, and can be turned off for has any value", () => {
+    const named = { target: "Customer", op: "is", value: "Globex", text: "Key account", color: "#0ea5e9", showValue: true };
+    assert.equal(tagsOf(issue({ fields: { Customer: { text: "globex" } } }), [named])[0].text, "Key account · globex");
+    const quiet = { ...customer, showValue: false };
+    assert.equal(tagsOf(issue({ fields: { Customer: { text: "Globex" } } }), [quiet])[0].text, "Customer");
+  });
+
+  test("Show value is on by default for has any value only, and never for labels", () => {
+    const list = JSON.parse(JSON.stringify(context.parseRules([
+      { target: "Customer", op: "any" },
+      { target: "Customer", op: "is", value: "Globex" },
+      { target: "Label", op: "is", value: "kind/bug", showValue: true },
+    ])));
+    assert.deepEqual(list.map((r) => r.showValue), [true, false, false]);
+  });
+
+  test("a value is only attached for the chip it stands for", () => {
+    const not = { target: "Priority", op: "not", value: "P2", color: "#14b8a6" };
+    assert.deepEqual(tagsOf(issue({ fields: { Priority: "P1" } }), [not]), [{ text: "Not P2", color: "#14b8a6" }]);
+  });
+});
+
+describe("old Customer and P0 settings", () => {
+  const legacy = (s) => JSON.parse(JSON.stringify(context.qgtLegacyRules(s)));
+
+  test("a fresh install gets no rules", () => {
+    assert.deepEqual(legacy({}), []);
+  });
+
+  test("saved settings become P0, Customer field and customer label rules, in the old order", () => {
+    const rules = legacy({ customerOn: true, criticalOn: true, customerLabel: "kind/customer-request", customerColor: "#7c3aed" });
+    assert.deepEqual(rules.map((r) => [r.target, r.op, r.value, r.text, r.color]), [
+      ["Priority", "starts", "P0", "P0", "#dc2626"],
+      ["Customer", "any", "", "Customer", "#7c3aed"],
+      ["Label", "is", "kind/customer-request", "Customer", "#7c3aed"],
+    ]);
+  });
+
+  test("a switched-off or emptied colour does not come back", () => {
+    assert.deepEqual(legacy({ customerOn: false, criticalPriority: "" }), []);
+  });
+});
+
+describe("your own highlights", () => {
+  const rules = (list) => context.parseRules(list);
+  const withRules = (list) => settings({ rules: rules(list) });
+  const tagsOf = (i, list) => summarize(i, withRules(list)).tags;
+
+  test("Label is a label, case-insensitively", () => {
+    const list = [{ target: "label", op: "is", value: "kind/highlight", text: "Highlight", color: "#0ea5e9" }];
+    assert.deepEqual(tagsOf(issue({ labels: ["Kind/Highlight"] }), list), [{ text: "Highlight", color: "#0ea5e9" }]);
+    assert.deepEqual(tagsOf(issue({ labels: ["kind/bug"] }), list), []);
+  });
+
+  test("a field matches its whole value, case-insensitively", () => {
+    const list = [{ target: "Decisions", op: "is", value: "Approved", color: "#eab308" }];
+    assert.deepEqual(tagsOf(issue({ fields: { decisions: "approved" } }), list), [{ text: "Approved", color: "#eab308", value: "approved" }]);
+    assert.deepEqual(tagsOf(issue({ fields: { Decisions: "Approved later" } }), list), []);
+  });
+
+  test("is not matches another value and an empty field", () => {
+    const list = [{ target: "Priority", op: "not", value: "P2: Should Have", color: "#14b8a6" }];
+    assert.equal(tagsOf(issue({ fields: { Priority: "P1: Must Have" } }), list).length, 1);
+    assert.equal(tagsOf(issue({}), list).length, 1);
+    assert.equal(tagsOf(issue({ fields: { Priority: "P2: Should Have" } }), list).length, 0);
+  });
+
+  test("is not on a label matches cards without it", () => {
+    const list = [{ target: "Label", op: "not", value: "kind/internal" }];
+    assert.equal(tagsOf(issue({ labels: ["kind/bug"] }), list).length, 1);
+    assert.equal(tagsOf(issue({ labels: ["kind/internal"] }), list).length, 0);
+  });
+
+  test("every matching rule adds a tag, in the order of the settings", () => {
+    const list = [
+      { target: "Label", value: "kind/security", text: "Security" },
+      { target: "Release", value: "2.2", text: "2.2" },
+    ];
+    const tags = tagsOf(issue({ labels: ["kind/security"], fields: { Release: "2.2" } }), list);
+    assert.deepEqual(tags.map((x) => x.text), ["Security", "2.2"]);
+  });
+
+  test("an empty tag text falls back to the value, Not value, or the field name", () => {
+    const list = JSON.parse(JSON.stringify(rules([{ target: "Release", value: "2.2" }, { target: "Release", op: "not", value: "2.1" }, { target: "Customer", op: "any" }])));
+    assert.deepEqual(list.map((r) => r.text), ["2.2", "Not 2.1", "Customer"]);
+  });
+
+  test("unfinished rows are dropped, an unknown op means is, a bad colour gets the default", () => {
+    const list = JSON.parse(JSON.stringify(rules([
+      { target: "Priority", value: "  " },
+      { target: "", value: "2.2" },
+      { target: "Release", op: "maybe", value: "2.2", color: "red" },
+    ])));
+    assert.equal(list.length, 1);
+    assert.equal(list[0].op, "is");
+    assert.equal(list[0].color, "#0ea5e9");
+  });
+
+  test("anything that is not a list means no rules", () => {
+    assert.equal(rules("kind/highlight").length, 0);
+    assert.equal(rules(undefined).length, 0);
+    assert.equal(rules([null, 3, "x"]).length, 0);
   });
 });

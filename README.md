@@ -1,29 +1,28 @@
-# QA GitHub Toolkit
+# GitHub Board Toolkit
 
-*Built at Kestra, where two of us share one QA board and needed to see at a glance who is testing what.*
+A browser extension that makes any GitHub project board easier to read: see who is on each card, colour the cards that matter, copy links in one click, and keep your own cards one click away.
 
-A browser extension that makes a GitHub project board work for QA. See who holds each card, spot customer and P0 issues at a glance, copy issue links in one click, and keep your own cards one click away in the toolbar.
-
-![A project board with the extension on: owner badges, Customer and P0 highlights, and copy buttons](docs/screenshots/board.png)
+![A project board with the extension on: person badges, card colours and copy buttons](docs/screenshots/board.png)
 
 <sub>Sample board with made-up data.</sub>
 
 ## Features
 
+Each feature has its own switch in the settings.
+
 ### On the board
 
-- **Who holds the card.** Under each issue number, a badge in that person's colour shows who moved the card to its current status (for example In progress or Waiting for clarification). Hover it to see the exact date.
-- **Customer and P0 highlights.** Cards with the Customer field filled in get an orange border and a `Customer · Globex` tag. P0 cards get a red border and a `P0` tag. GitHub's own Customer and P0 chips are hidden while the extension runs, so nothing shows twice. Turn the extension off and they come back.
-- **Copy link.** A small copy button right after `repo #123` copies the issue URL. It does not open the card or start a drag.
+- **Who's on it.** A badge on each card shows who moved it to one of your statuses. It follows the board's Status column, or an issue field such as `QA Status`. Hover it for the date.
+- **Card colours.** Your rules give matching cards a coloured border and a tag, for example *Priority is P0* or *Label is bug*. Free-text fields, like Customer, can show the card's value in the tag: `Customer · Globex`.
+- **Copy link.** A button after `repo #123` copies the issue link.
 
 ### In the toolbar
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/popup-dark.png"><img align="right" src="docs/screenshots/popup-light.png" alt="The basket popup: counts per status, then your cards, longest held first" width="300"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/popup-dark.png"><img align="right" src="docs/screenshots/popup-light.png" alt="The My cards popup: counts per status, then your cards, longest held first" width="300"></picture>
 
-- **Your QA basket.** Click the icon to see every card you hold, grouped by status, the ones you have held longest first.
-- **At a glance.** How long you have held each card, a red dot after 3 days, `OPEN` or `CLOSED`, and the same Customer and P0 tags as the board.
-- **A number on the icon.** How many cards you have In progress, refreshed every 5 minutes.
-- **Instant.** The popup shows the last result straight away, then refreshes in place.
+- **My cards.** The cards you hold, grouped by status, longest held first, with the same tags as the board.
+- **A number on the icon.** How many cards you have in your first status, refreshed every 5 minutes.
+- **Instant.** The popup shows the last result at once, then refreshes.
 
 <br clear="right">
 
@@ -34,7 +33,7 @@ A browser extension that makes a GitHub project board work for QA. See who holds
 1. Download or clone this repository.
 2. Open the extensions page (`chrome://extensions`, `dia://extensions`, `edge://extensions` or `brave://extensions`) and turn on **Developer mode**.
 3. Click **Load unpacked** and pick the repository folder.
-4. Pin **QA GitHub Toolkit** to the toolbar.
+4. Pin **GitHub Board Toolkit** to the toolbar.
 
 ### Firefox
 
@@ -42,10 +41,12 @@ Run `npm install && npm run build`, then load `dist/qa-github-toolkit-<version>-
 
 ## Set up (one minute)
 
-1. Click the extension icon, then **Open settings**.
-2. Paste a GitHub token and click **Connect**. The quickest way to get one is `gh auth token | pbcopy` in a terminal. A classic token with `repo` and `read:project`, or a fine-grained token with *Issues: read* and organization *Projects: read*, also works.
-3. Reload your project board.
-4. Back in the settings, add your **organization** and **board number** (or paste the board link) and click **Save**. That is all the basket needs.
+1. Click the extension icon, then the settings button.
+2. Paste a GitHub token and click **Connect**. Quick way: `gh auth token | pbcopy`. A classic token with `repo` and `read:project`, or a fine-grained token with *Issues: read* and organization *Projects: read*, also works.
+3. Add your **organization** and **board number** (or paste the board link) and click **Save**.
+4. Reload the board.
+
+Badges follow the board's **Status** column and **In progress** by default. To use an issue field instead, such as `QA Status`, pick it under **Who's on it**.
 
 ## Settings
 
@@ -53,13 +54,14 @@ Run `npm install && npm run build`, then load `dist/qa-github-toolkit-<version>-
 
 | Section | What you set | Default |
 |---|---|---|
-| **Connect GitHub** | Your token. **Connect** checks it and saves it. | none |
-| **Your board** | Organization and board number. Paste the board link into either box to fill both. Repositories to leave out of your basket, as chips. | none, set on first use |
-| **Statuses** | Which statuses mean someone holds a card. The first one drives the number on the icon. | In progress, Waiting for clarification |
-| **Names and colours** | Optional. The name and colour a person's badge shows. Everyone gets a badge either way. | none |
-| **Highlights** | A switch and a colour for Customer issues and for P0 issues. | both on, orange and red |
+| **Connect GitHub** | Your token. | none |
+| **Your board** | Organization and board number. Under **Advanced**: repositories to leave out of My cards, and an extra filter. | none |
+| **Who's on it** | The field and statuses that put a badge on a card. Optional names and colours for people. | on, Status, In progress |
+| **My cards** | Nothing to set. Off: no popup, no number, and the icon opens the settings. | on |
+| **Card colours** | Rules: a label or field, *is* or *is not*, and a value. Free-text fields can match *any value* and show it in the tag. The first match sets the border. | on, no rules |
+| **Copy link** | Nothing to set. | on |
 
-Field names (`QA Status`, `Customer`, `Priority`) and an extra filter in the board's own syntax are under **Advanced** in each section.
+Most boxes offer a dropdown of what your board uses, so you pick instead of type.
 
 ## Troubleshooting
 
@@ -71,7 +73,7 @@ A small note in the bottom-right corner of the board tells you when something is
 | *The extension was updated. Reload this page.* | Reload the board. This happens after the extension itself is reloaded. |
 | *GitHub rejected the token* | The token expired or was revoked. Paste a new one. |
 | *GitHub rate limit reached* | Wait a few minutes. Normal use stays far below GitHub's limit of 5,000 requests an hour. |
-| No badges, no note | Reload the board. If that does not help, check the extension is on in the extensions page. |
+| No badges, no note | Reload the board. Check the extension and the **Who's on it** switch are on. |
 
 ## Updating
 
@@ -79,10 +81,12 @@ Pull the latest code (`git pull`), then click the reload icon on the extension c
 
 ## How it works
 
-1. The board script finds the cards on screen and their issue links.
-2. The background script asks GitHub's GraphQL API for each issue's field history, its fields and labels: 10 issues per request, 4 requests at a time, cached for 2 minutes. The latest change of the status field tells who set it and when.
-3. GitHub sometimes returns an issue's history empty inside a larger request, without an error. Any empty answer is asked again on its own before it is trusted, so no card is skipped.
-4. For the basket, it asks the board for the items in your statuses, keeps the ones you set, and refreshes every 5 minutes for the icon number.
+1. The board script finds the cards on screen.
+2. It draws what it already knows at once, then asks GitHub's GraphQL API for fresh answers: 10 issues per request, 4 requests at a time, only the data your settings need. Answers are reused for 2 minutes and kept until the browser closes, for up to 30 minutes, so a reload draws straight away. The latest change of your status field tells who set it and when.
+3. GitHub sometimes returns an issue's history empty inside a larger request. Empty answers are asked again on their own, so no card is skipped.
+4. A hidden board tab asks GitHub for nothing until you come back to it. With badges and card colours both off, the board asks nothing at all.
+5. My cards asks the board for the cards in your statuses and keeps the ones you set. It refreshes every 5 minutes, and not at all when switched off.
+6. The settings dropdowns read the board once and keep it for 10 minutes.
 
 ## Privacy
 
@@ -93,9 +97,9 @@ The token stays in your browser and goes only to `api.github.com`. No analytics,
 ```
 manifest.json                   single source manifest; the Firefox one is generated at build time
 src/
-  background/service-worker.js  every GitHub call, caching, the basket and the icon number
-  content/board-badges.{js,css} badges, highlights and copy buttons on the board
-  popup/                        the basket popup
+  background/service-worker.js  every GitHub call, caching, My cards and the icon number
+  content/board-badges.{js,css} badges, card colours and copy buttons on the board
+  popup/                        the My cards popup
   options/                      the settings page
   shared/defaults.js            default settings, used everywhere
   shared/theme.css              colours, fonts, light and dark theme

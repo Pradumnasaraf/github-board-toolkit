@@ -1,8 +1,12 @@
-// Finds project board cards, asks the background script who set each card's
-// status field, and renders a badge beside the "repo #123" label.
+// Finds project board cards, asks the background script about them, and draws the person badge,
+// the card colour tags and border, and the copy button.
 const api = typeof browser !== "undefined" && browser.runtime ? browser : chrome;
 const ISSUE_RE = /github\.com\/([^/]+)\/([^/]+)\/issues\/(\d+)(?:$|[?#])/;
 let timer = null;
+let waitingSince = 0;
+let drawn = false;
+let scanning = false;
+let rescan = false;
 
 function notice(text) {
   let n = document.getElementById("qgt-notice");
@@ -15,7 +19,7 @@ function notice(text) {
     n.addEventListener("click", () => api.runtime.sendMessage({ type: "openOptions" }).catch(() => {}));
     document.body.appendChild(n);
   }
-  n.textContent = `QA GitHub Toolkit: ${text}`;
+  n.textContent = `GitHub Board Toolkit: ${text}`;
 }
 
 function cardInfo(card) {
@@ -48,11 +52,12 @@ function topRow(card, anchor, link) {
   return row === anchor ? null : row;
 }
 
-function tag(cls, text, title) {
+function tag(text, color) {
   const t = document.createElement("span");
-  t.className = `qgt-tag ${cls}`;
+  t.className = "qgt-tag qgt-tag-rule";
   t.textContent = text;
-  if (title) t.title = title;
+  t.title = text;
+  t.style.setProperty("--qgt-rule-tag", color);
   return t;
 }
 
@@ -71,7 +76,7 @@ function ownerBadge(info, cls, who, color) {
   return b;
 }
 
-// Hides GitHub's own chip for a field value we already show (the Customer and critical Priority fields),
+// Hides GitHub's own chip for a field value a tag already shows (for example "Customer · Globex"),
 // only on screen and only while the extension runs, so the board stays the backup.
 // The chip is the outermost element whose whole text is exactly that value.
 function hideFieldChip(card, value) {
@@ -84,6 +89,24 @@ function hideFieldChip(card, value) {
 }
 
 // --- Copy-link button beside "repo #123" -------------------------------------------------------
+
+// A short message at the bottom of the page after a copy. One toast at a time; a new copy restarts it.
+let toastTimer = null;
+function toast(text, ok = true) {
+  let t = document.getElementById("qgt-toast");
+  if (!t) {
+    t = document.createElement("div");
+    t.id = "qgt-toast";
+    t.setAttribute("role", "status");
+    t.setAttribute("aria-live", "polite");
+    document.body.appendChild(t);
+  }
+  t.textContent = text;
+  t.classList.toggle("qgt-toast-err", !ok);
+  t.classList.add("qgt-toast-show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("qgt-toast-show"), 1800);
+}
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -103,7 +126,7 @@ const COPY_PATHS = ["M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.7
 const DONE_PATHS = ["M3.5 8.5l3 3 6-7"];
 
 // The button must not open the card or start a drag, so it stops those events before GitHub sees them.
-function copyButton(url) {
+function copyButton(url, ref) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "qgt-copy";
@@ -120,8 +143,10 @@ function copyButton(url) {
       btn.classList.add("qgt-copied");
       btn.replaceChildren(svgIcon(DONE_PATHS));
       btn.title = "Copied";
+      toast(ref ? `Copied link to ${ref}` : "Link copied");
     } catch {
       btn.title = "Could not copy";
+      toast("Could not copy the link", false);
     }
     setTimeout(() => {
       btn.classList.remove("qgt-copied");
@@ -138,39 +163,36 @@ function ensureCopyButton(anchor, url) {
     next.dataset.url = url;
     return;
   }
-  anchor.insertAdjacentElement("afterend", copyButton(url));
+  anchor.insertAdjacentElement("afterend", copyButton(url, anchor.textContent.trim()));
 }
 
-// One line per card under its top row: the owner badge, then the customer and critical tags.
-// The card itself gets a coloured border: red for critical, orange for customer.
-function render(card, anchor, link, info, statuses, names) {
-  if (link && anchor !== link) ensureCopyButton(anchor, link.href.split(/[?#]/)[0]);
-  const idx = info ? statuses.findIndex((s) => s.toLowerCase() === String(info.status).toLowerCase()) : -1;
+// One line per card under its top row: the owner badge, then a tag per matching card colour rule.
+// The card itself gets one coloured border: the first matching rule's colour.
+function render(card, anchor, link, info, statuses, names, features = {}) {
+  if (features.copy === false) card.querySelectorAll(".qgt-copy").forEach((b) => b.remove());
+  else if (link && anchor !== link) ensureCopyButton(anchor, link.href.split(/[?#]/)[0]);
+  const idx = info && features.badges !== false ? statuses.findIndex((s) => s.toLowerCase() === String(info.status).toLowerCase()) : -1;
   const cls = idx === 0 ? "qgt-primary" : idx > 0 ? "qgt-secondary" : "";
-  const who = cls ? names[info.login.toLowerCase()]?.name || info.login : "";
+  const who = cls ? names[info.login.toLowerCase()]?.name || info.name || info.login : "";
   const color = cls ? personColor(info.login, names) : "";
-  const customer = info?.customer || null;
-  const critical = info?.critical || null;
+  const tags = (Array.isArray(info?.tags) ? info.tags : []).filter((t) => /^#[0-9a-fA-F]{6}$/.test(t?.color) && t.text);
+  const border = tags[0]?.color || "";
   // GitHub re-renders cards, which can drop our classes or nodes, so both are re-checked every scan.
-  card.classList.toggle("qgt-hl-critical", Boolean(critical));
-  card.classList.toggle("qgt-hl-customer", Boolean(customer) && !critical);
-  const showsSomething = Boolean(cls || customer || critical);
-  const sig = JSON.stringify([cls, who, color, customer, critical]);
-  if (card.dataset.qgtSig === sig && (!showsSomething || card.querySelector(".qgt-line, .qgt-badge, .qgt-tag"))) {
-    if (typeof customer === "string") hideFieldChip(card, customer);
-    if (critical) hideFieldChip(card, critical);
-    return;
-  }
+  card.classList.toggle("qgt-hl-rule", Boolean(border));
+  if (border) card.style.setProperty("--qgt-rule", border);
+  else card.style.removeProperty("--qgt-rule");
+  const hideChips = () => tags.forEach((t) => t.value && hideFieldChip(card, t.value));
+  const showsSomething = Boolean(cls || tags.length);
+  const sig = JSON.stringify([cls, who, color, tags]);
+  if (card.dataset.qgtSig === sig && (!showsSomething || card.querySelector(".qgt-line, .qgt-badge, .qgt-tag"))) return hideChips();
   card.dataset.qgtSig = sig;
   card.querySelectorAll(".qgt-line, .qgt-badge, .qgt-tag").forEach((n) => n.remove());
   card.querySelectorAll(".qgt-hidden").forEach((n) => n.classList.remove("qgt-hidden"));
-  if (typeof customer === "string") hideFieldChip(card, customer);
-  if (critical) hideFieldChip(card, critical);
+  hideChips();
 
   const parts = [];
   if (cls) parts.push(ownerBadge(info, cls, who, color));
-  if (critical) parts.push(tag("qgt-tag-critical", critical.split(":")[0].trim(), critical));
-  if (customer) parts.push(tag("qgt-tag-customer", customer === true ? "Customer" : `Customer · ${customer}`, customer === true ? "Customer issue" : `Customer: ${customer}`));
+  for (const t of tags) parts.push(tag(t.text, t.color));
   if (!parts.length) return;
 
   const row = topRow(card, anchor, link);
@@ -184,38 +206,72 @@ function render(card, anchor, link, info, statuses, names) {
   }
 }
 
+// One scan at a time: a scan asked for while one runs happens right after it, once.
 async function scan() {
+  if (scanning) {
+    rescan = true;
+    return;
+  }
+  scanning = true;
+  try {
+    await scanOnce();
+  } finally {
+    scanning = false;
+    if (rescan) {
+      rescan = false;
+      schedule();
+    }
+  }
+}
+
+async function scanOnce() {
   const found = [];
   document.querySelectorAll("[data-board-card-id], [role='row']").forEach((card) => {
     const c = cardInfo(card);
     if (c) found.push({ card, ...c });
   });
   if (!found.length) return;
-  let resp;
+  const keys = [...new Set(found.map((f) => f.key))];
+  const draw = (resp) => {
+    for (const f of found) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {}, resp?.features || {});
+  };
   try {
-    resp = await api.runtime.sendMessage({ type: "lookup", keys: [...new Set(found.map((f) => f.key))] });
+    // The first time, draw what the extension already knows straight away, then the fresh answer.
+    if (!drawn) {
+      drawn = true;
+      const cached = await api.runtime.sendMessage({ type: "lookupCached", keys });
+      if (Object.keys(cached?.result || {}).length) draw(cached);
+    }
+    const resp = await api.runtime.sendMessage({ type: "lookup", keys });
+    if (resp?.error === "no-token") return notice("no GitHub token yet. Click here to add one.");
+    notice(resp?.error || null);
+    draw(resp);
   } catch {
-    return notice("the extension was updated. Reload this page.");
+    notice("the extension was updated. Reload this page.");
   }
-  if (resp?.error === "no-token") return notice("no GitHub token yet. Click here to add one.");
-  notice(resp?.error || null);
-  if (resp?.colors) {
-    document.documentElement.style.setProperty("--qgt-customer", resp.colors.customer);
-    document.documentElement.style.setProperty("--qgt-critical", resp.colors.critical);
-  }
-  for (const f of found) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {});
 }
 
+// Waits for GitHub to stop redrawing the board, but never more than a second, and only briefly the
+// first time so cards are drawn soon after the page loads.
 function schedule() {
   clearTimeout(timer);
-  timer = setTimeout(scan, 400);
+  const now = Date.now();
+  waitingSince ||= now;
+  const wait = now - waitingSince >= 1000 ? 0 : drawn ? 400 : 100;
+  timer = setTimeout(() => {
+    waitingSince = 0;
+    scan();
+  }, wait);
 }
 
 const OURS = ["qgt-badge", "qgt-tag", "qgt-line", "qgt-copy"];
-const ours = (n) => n.nodeType !== 1 || n.id === "qgt-notice" || OURS.some((c) => n.classList?.contains(c)) || n.parentElement?.classList?.contains("qgt-copy");
+const ours = (n) => n.nodeType !== 1 || n.id === "qgt-notice" || n.id === "qgt-toast" || OURS.some((c) => n.classList?.contains(c)) || n.parentElement?.classList?.contains("qgt-copy");
 new MutationObserver((muts) => {
   if (muts.every((m) => [...m.addedNodes].every(ours) && [...m.removedNodes].every(ours))) return;
   schedule();
 }).observe(document.body, { childList: true, subtree: true });
-setInterval(scan, 60 * 1000); // picks up moves made by others and refreshes the "3h" times
+// Every minute, picks up moves made by others and refreshes the times. A hidden tab asks GitHub for
+// nothing; it catches up as soon as it is shown again.
+setInterval(() => { if (!document.hidden) scan(); }, 60 * 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) schedule(); });
 schedule();

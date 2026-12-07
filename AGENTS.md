@@ -4,14 +4,14 @@ Guidance for coding agents (Claude Code, Copilot, Cursor and others) working in 
 
 ## What this is
 
-A Manifest V3 browser extension for QA on GitHub Projects. Plain HTML, CSS and JavaScript, no build step, no runtime dependencies. Node is only used for linting, tests and packaging.
+A Manifest V3 browser extension that makes any GitHub project board easier to read: who is on each card, card colours, a copy button, and your own cards in the toolbar. Nothing in it is tied to one team or board. Plain HTML, CSS and JavaScript, no build step, no runtime dependencies. Node is only used for linting, tests and packaging.
 
 | Path | Role |
 |---|---|
 | `manifest.json` | The only manifest. `scripts/build.mjs` generates the Firefox one. |
-| `src/background/service-worker.js` | Every GitHub GraphQL call, caching, the basket, the toolbar number. |
-| `src/content/board-badges.{js,css}` | Owner badges, Customer/P0 highlights, copy buttons on board cards. |
-| `src/popup/` | The basket popup. |
+| `src/background/service-worker.js` | Every GitHub GraphQL call, caching, My cards, the toolbar number. |
+| `src/content/board-badges.{js,css}` | Person badges, card colours, copy buttons on board cards. |
+| `src/popup/` | The My cards popup. |
 | `src/options/` | The settings page. |
 | `src/shared/defaults.js` | All default settings. Loaded by every part. |
 | `src/shared/theme.css` | Colours, fonts, light and dark tokens. |
@@ -39,6 +39,7 @@ npm run build    # dist/chrome, dist/firefox and the zips
 - New settings get a default in `src/shared/defaults.js`, a control in `src/options/`, and a test.
 - Keep permissions to `storage`, `alarms` and `https://api.github.com/*`. A new permission needs a line in `PRIVACY.md`.
 - GitHub can return an issue's timeline empty inside a large aliased query without an error. Keep batches at 10 and keep the retry of empty answers in `fetchChanges`.
+- Keep GitHub calls low: ask only for the fields the settings need, cache answers, let callers that arrive together share one request, and ask nothing from a hidden board tab.
 - GitHub re-renders board cards. Content-script changes must survive that: re-check classes and nodes on every scan, never assume they persist.
 - UI must work in light and dark mode and respect reduced motion. Use the tokens in `theme.css`.
 - Plain, short wording in the UI and docs. No em or en dashes anywhere.
@@ -51,7 +52,7 @@ npm run build    # dist/chrome, dist/firefox and the zips
 
 ## This repository is public
 
-- Never commit organization-specific data: private repository names, teammates' GitHub logins, customer names, board numbers or real board screenshots. Defaults stay empty; each user sets their board in the settings.
+- Never commit organization-specific data: private repository names, teammates' GitHub logins, customer names, board numbers or real board screenshots. Defaults stay generic and empty; each user sets their board in the settings.
 - Tests and docs use made-up data (`acme-labs`, Sam, Alex, Globex, Initech, Umbrella).
 - New README screenshots come from `docs/screenshots/board-replica.html` or from the popup and settings pages with stubbed sample data, never from a real board.
 

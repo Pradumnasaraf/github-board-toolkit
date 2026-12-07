@@ -10,7 +10,7 @@ function listenerSlot() {
   return { addListener: (fn) => fns.push(fn), fns };
 }
 
-export function fakeBrowser({ storage = {}, extensionId = "test-extension", manifest = {} } = {}) {
+export function fakeBrowser({ storage = {}, session = {}, extensionId = "test-extension", manifest = {} } = {}) {
   const store = { ...storage };
   const badge = {};
   return {
@@ -34,11 +34,24 @@ export function fakeBrowser({ storage = {}, extensionId = "test-extension", mani
           },
           set: async (obj) => Object.assign(store, obj),
         },
-        session: { get: async () => ({}), set: async () => {}, remove: async () => {} },
+        // Session storage is a plain object the test can share between two workers, like a restart.
+        session: {
+          get: async (key) => (key in session ? { [key]: structuredClone(session[key]) } : {}),
+          set: async (obj) => Object.assign(session, structuredClone(obj)),
+          remove: async (key) => { delete session[key]; },
+        },
         onChanged: listenerSlot(),
       },
-      alarms: { create: () => {}, onAlarm: listenerSlot() },
+      alarms: {
+        created: 0,
+        create(name) { this.created++; this.names = [...(this.names || []), name]; },
+        get: async function (name) { return this.names?.includes(name) ? { name } : undefined; },
+        clear: async function (name) { this.names = (this.names || []).filter((n) => n !== name); return true; },
+        onAlarm: listenerSlot(),
+      },
       action: {
+        onClicked: listenerSlot(),
+        setPopup: async ({ popup }) => { badge.popup = popup; },
         setBadgeText: async ({ text }) => { badge.text = text; },
         setBadgeBackgroundColor: async () => {},
         setTitle: async ({ title }) => { badge.title = title; },
@@ -60,9 +73,9 @@ export function fakeGitHub(respond) {
   return { fetch, calls };
 }
 
-export function loadServiceWorker({ storage, fetch, extensionId } = {}) {
-  const browser = fakeBrowser({ storage, extensionId });
-  const context = vm.createContext({ chrome: browser.api, fetch, console, setTimeout, clearTimeout, Promise, URL });
+export function loadServiceWorker({ storage, session, fetch, extensionId } = {}) {
+  const browser = fakeBrowser({ storage, session, extensionId });
+  const context = vm.createContext({ chrome: browser.api, fetch, console, setTimeout, clearTimeout, Promise, URL, structuredClone });
   vm.runInContext(read("src/shared/defaults.js"), context, { filename: "defaults.js" });
   vm.runInContext(read("src/background/service-worker.js"), context, { filename: "service-worker.js" });
   const send = (msg, sender = { id: browser.api.runtime.id }) =>
@@ -80,6 +93,8 @@ export function loadBoardScript() {
     querySelectorAll: () => [],
     getElementById: () => null,
     body: {},
+    hidden: false,
+    addEventListener: () => {},
     documentElement: { style: { setProperty: () => {} } },
   };
   const context = vm.createContext({

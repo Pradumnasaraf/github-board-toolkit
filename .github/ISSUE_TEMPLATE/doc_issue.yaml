@@ -1,4 +1,4 @@
-name: 📄 Documentation issue
+name: Documentation issue
 description: Something in the README or the other docs is wrong or unclear.
 title: "[DOCS] <description>"
 labels: ["documentation"]

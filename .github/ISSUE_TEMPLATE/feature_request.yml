@@ -1,5 +1,5 @@
-name: 💡 Feature request
-description: An idea that would make QA on the board easier.
+name: Feature request
+description: An idea that would make the board easier to use.
 title: "[FEATURE] <description>"
 labels: ["feature"]
 body:

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QA GitHub Toolkit settings</title>
+  <title>GitHub Board Toolkit settings</title>
   <link rel="stylesheet" href="../shared/theme.css">
   <link rel="stylesheet" href="options.css">
 </head>
@@ -12,7 +12,7 @@
     <div class="masthead-inner">
       <img src="../../assets/icons/icon-128.png" alt="" width="40" height="40">
       <div>
-        <h1>QA GitHub Toolkit</h1>
+        <h1>GitHub Board Toolkit</h1>
         <p>Settings <span id="version"></span></p>
       </div>
     </div>
@@ -22,7 +22,7 @@
     <section class="panel attention" id="site-access" hidden>
       <div class="panel-head">
         <h2>Allow access to GitHub</h2>
-        <p>This browser asks for site access separately. Without it the badges and the basket stay empty.</p>
+        <p>Your browser needs permission before the extension can work on GitHub.</p>
       </div>
       <button class="btn primary" id="grant" type="button">Allow access</button>
     </section>
@@ -31,7 +31,7 @@
       <div class="panel-head">
         <span class="step">01</span>
         <h2>Connect GitHub</h2>
-        <p>Paste a GitHub token. It stays in this browser and is only sent to GitHub.</p>
+        <p>Paste a GitHub token. It stays in this browser.</p>
       </div>
       <label class="field">
         <span class="label">Token</span>
@@ -41,7 +41,7 @@
           <button class="btn" id="test" type="button">Connect</button>
         </span>
       </label>
-      <p class="help">Quickest: run <code>gh auth token | pbcopy</code> in a terminal, then paste here.</p>
+      <p class="help">Quick way: run <code>gh auth token | pbcopy</code> and paste.</p>
       <p class="result" id="token-result" role="status"></p>
     </section>
 
@@ -49,8 +49,9 @@
       <div class="panel-head">
         <span class="step">02</span>
         <h2>Your board</h2>
-        <p>Which GitHub project board to read. Tip: paste the board link into either box.</p>
+        <p>The board to read. You can paste its link.</p>
       </div>
+      <div class="feature-body" data-needs="badgesOn cardsOn coloursOn">
       <div class="pair">
         <label class="field">
           <span class="label">Organization</span>
@@ -61,54 +62,57 @@
           <input id="board" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" placeholder="7">
         </label>
       </div>
-      <div class="field">
-        <span class="label" id="repos-label">Hide these repositories</span>
-        <div class="tags" id="repo-tags" role="list" aria-labelledby="repos-label">
-          <input id="repo-input" type="text" spellcheck="false" autocomplete="off" placeholder="Add a repository" aria-labelledby="repos-label">
-        </div>
-        <p class="help">Cards from these repositories never show up in your basket.</p>
-      </div>
       <details class="advanced">
         <summary>Advanced</summary>
+        <div class="field">
+          <span class="label" id="repos-label">Hide these repositories</span>
+          <div class="tags" id="repo-tags" role="list" aria-labelledby="repos-label">
+            <input id="repo-input" data-options="repo" type="text" spellcheck="false" autocomplete="off" placeholder="Add a repository" aria-labelledby="repos-label">
+          </div>
+          <p class="help">Left out of My cards.</p>
+        </div>
         <label class="field">
           <span class="label">Extra filter</span>
           <input id="extra-filter" type="text" spellcheck="false" autocomplete="off" placeholder="label:bug">
         </label>
-        <p class="help">Anything the board's filter bar accepts.</p>
+        <p class="help">Same syntax as the board's filter bar.</p>
       </details>
+      </div>
     </section>
 
-    <section class="panel">
+    <section class="panel feature" id="badges-panel">
       <div class="panel-head">
         <span class="step">03</span>
-        <h2>Statuses</h2>
-        <p>Which statuses mean someone is holding a card. The first one also drives the number on the toolbar icon.</p>
+        <div class="head-row">
+          <h2>Who's on it</h2>
+          <label class="switch" title="Show badges"><input type="checkbox" id="badges-on" role="switch" aria-label="Show badges"><span></span></label>
+        </div>
+        <p>Shows who is working on each card. My cards uses the same field and statuses.</p>
       </div>
-      <div class="tags" id="status-tags" role="list" aria-label="Statuses">
-        <input id="status-input" type="text" spellcheck="false" autocomplete="off" placeholder="Add a status" aria-label="Add a status">
-      </div>
-      <details class="advanced">
-        <summary>Advanced</summary>
+      <div class="feature-body" data-needs="badgesOn cardsOn">
         <label class="field">
-          <span class="label">Status field name</span>
-          <input id="field" type="text" spellcheck="false" autocomplete="off" placeholder="QA Status">
+          <span class="label">Field</span>
+          <input id="field" data-options="field" type="text" spellcheck="false" autocomplete="off" placeholder="Status">
         </label>
-      </details>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <span class="step">04</span>
-        <h2>Names and colours</h2>
-        <p>Optional. Choose the name and colour someone's badge shows. Everyone gets a badge either way; people not listed show their GitHub login and an automatic colour.</p>
+        <div class="field">
+          <span class="label" id="statuses-label">Statuses</span>
+          <div class="tags" id="status-tags" role="list" aria-labelledby="statuses-label">
+            <input id="status-input" data-options="status" type="text" spellcheck="false" autocomplete="off" placeholder="Add a status" aria-labelledby="statuses-label">
+          </div>
+          <p class="help"><span id="trigger-line"></span> The first status sets the number on the toolbar icon.</p>
+        </div>
       </div>
-      <div class="people-head" aria-hidden="true"><span></span><span>GitHub login</span><span>Shown as</span><span>Preview</span><span></span></div>
-      <div class="people" id="people" role="list"></div>
-      <button class="btn add" id="add-person" type="button"><span aria-hidden="true">+</span> Add person</button>
+      <div class="feature-body sub-block" data-needs="badgesOn">
+        <strong class="sub">Names and colours</strong>
+        <p class="help">Optional. Change how someone's badge looks.</p>
+        <div class="people-head" aria-hidden="true"><span></span><span>GitHub login</span><span>Shown as</span><span>Preview</span><span></span></div>
+        <div class="people" id="people" role="list"></div>
+        <button class="btn add" id="add-person" type="button"><span aria-hidden="true">+</span> Add person</button>
+      </div>
       <template id="person-tpl">
         <div class="person" role="listitem">
           <label class="swatch" title="Pick a colour"><input type="color" class="p-color" aria-label="Colour"><span></span></label>
-          <input type="text" class="p-login" spellcheck="false" autocomplete="off" placeholder="octocat" aria-label="GitHub login">
+          <input type="text" class="p-login" data-options="login" spellcheck="false" autocomplete="off" placeholder="octocat" aria-label="GitHub login">
           <input type="text" class="p-name" spellcheck="false" autocomplete="off" placeholder="Name" aria-label="Shown as">
           <span class="chip-preview" aria-hidden="true"></span>
           <button class="icon-x" type="button" aria-label="Remove person">×</button>
@@ -116,49 +120,73 @@
       </template>
     </section>
 
-    <section class="panel">
+    <section class="panel feature" id="cards-panel">
+      <div class="panel-head">
+        <span class="step">04</span>
+        <div class="head-row">
+          <h2>My cards</h2>
+          <label class="switch" title="Show My cards"><input type="checkbox" id="cards-on" role="switch" aria-label="Show My cards"><span></span></label>
+        </div>
+        <p>Your cards in the toolbar, with a count on the icon. When off, the icon opens these settings.</p>
+      </div>
+    </section>
+
+    <section class="panel feature" id="colours-panel">
       <div class="panel-head">
         <span class="step">05</span>
-        <h2>Highlights</h2>
-        <p>Give important cards a coloured border and a tag on the board.</p>
-      </div>
-      <div class="toggle-row">
-        <label class="swatch" title="Pick a colour"><input type="color" id="customer-color" aria-label="Customer colour"><span></span></label>
-        <div class="toggle-text"><strong>Customer issues</strong><small>Cards where the Customer field is filled in</small></div>
-        <label class="switch"><input type="checkbox" id="customer-on" role="switch" aria-label="Highlight customer issues"><span></span></label>
-      </div>
-      <div class="toggle-row">
-        <label class="swatch" title="Pick a colour"><input type="color" id="critical-color" aria-label="P0 colour"><span></span></label>
-        <div class="toggle-text"><strong>P0 issues</strong><small>Cards whose Priority is P0</small></div>
-        <label class="switch"><input type="checkbox" id="critical-on" role="switch" aria-label="Highlight P0 issues"><span></span></label>
-      </div>
-      <details class="advanced">
-        <summary>Advanced</summary>
-        <div class="pair">
-          <label class="field">
-            <span class="label">Customer field name</span>
-            <input id="customer-field" type="text" spellcheck="false" autocomplete="off" placeholder="Customer">
-          </label>
-          <label class="field">
-            <span class="label">Also count this label <span class="optional">optional</span></span>
-            <input id="customer-label" type="text" spellcheck="false" autocomplete="off" placeholder="kind/customer-request">
-          </label>
-          <label class="field">
-            <span class="label">Priority field name</span>
-            <input id="priority-field" type="text" spellcheck="false" autocomplete="off" placeholder="Priority">
-          </label>
-          <label class="field">
-            <span class="label">Highlight priorities starting with</span>
-            <input id="critical-priority" type="text" spellcheck="false" autocomplete="off" placeholder="P0">
-          </label>
+        <div class="head-row">
+          <h2>Card colours</h2>
+          <label class="switch" title="Colour cards"><input type="checkbox" id="colours-on" role="switch" aria-label="Colour cards"><span></span></label>
         </div>
-      </details>
+        <p>Colour cards that match a rule. The first match sets the border.</p>
+      </div>
+      <div class="feature-body" data-needs="coloursOn">
+        <div class="rules-block">
+          <div class="rules-head" aria-hidden="true"><span>Label or field</span><span>Match</span><span>Value</span><span></span></div>
+          <div class="rules" id="rules" role="list"></div>
+          <button class="btn add" id="add-rule" type="button"><span aria-hidden="true">+</span> Add rule</button>
+        </div>
+        <template id="rule-tpl">
+          <div class="rule" role="listitem">
+            <div class="rule-if">
+              <input type="text" class="r-target" data-options="target" spellcheck="false" autocomplete="off" placeholder="Label or field" aria-label="Label or field">
+              <select class="r-op" aria-label="Match">
+                <option value="is">is</option>
+              </select>
+              <input type="text" class="r-value" data-options="value" spellcheck="false" autocomplete="off" placeholder="Value" aria-label="Value">
+              <button class="icon-x" type="button" aria-label="Remove rule">×</button>
+            </div>
+            <div class="rule-then">
+              <span class="rule-word">Tag</span>
+              <label class="swatch" title="Pick a colour"><input type="color" class="r-color" aria-label="Colour"><span></span></label>
+              <input type="text" class="r-text" spellcheck="false" autocomplete="off" placeholder="Tag text" aria-label="Tag text">
+              <label class="check r-show"><input type="checkbox" class="r-show-value"><span>Show value</span></label>
+              <span class="chip-preview" aria-hidden="true"></span>
+            </div>
+          </div>
+        </template>
+      </div>
     </section>
+
+    <section class="panel feature" id="copy-panel">
+      <div class="panel-head">
+        <span class="step">06</span>
+        <div class="head-row">
+          <h2>Copy link</h2>
+          <label class="switch" title="Show copy button"><input type="checkbox" id="copy-on" role="switch" aria-label="Show copy button"><span></span></label>
+        </div>
+        <p>A button to copy each card's link.</p>
+      </div>
+    </section>
+
   </main>
+
+  <!-- One dropdown, moved under whichever box has focus. Filled by options.js. -->
+  <ul id="suggest" class="suggest" role="listbox" aria-label="Choices from your board" hidden></ul>
 
   <footer class="savebar">
     <p id="save-result" role="status"></p>
-    <button class="btn ghost" id="reset" type="button">Reset to defaults</button>
+    <button class="btn ghost" id="reset" type="button">Reset</button>
     <button class="btn primary" id="save" type="button">Save</button>
   </footer>
 

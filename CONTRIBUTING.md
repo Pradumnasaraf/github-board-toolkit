@@ -7,7 +7,7 @@ nvm use
 npm install
 ```
 
-Load the repository folder as an unpacked extension (`chrome://extensions`, Developer mode, **Load unpacked**). After a change, click the reload icon on the extension card, then reload the GitHub tab.
+Load the repository folder as an unpacked extension (`chrome://extensions`, Developer mode, **Load unpacked**). After a change, click the reload icon on the extension card, then reload the board.
 
 ## Checks
 
