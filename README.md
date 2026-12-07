@@ -11,7 +11,7 @@ A browser extension that makes a GitHub project board easier to read. See who ho
 ### On the board
 
 - **Who's on it.** Under each issue number, a badge in that person's colour shows who moved the card to its current status (for example In progress). It follows the board's own Status column, or an issue field such as `QA Status`. Hover it to see the exact date. Each feature on the board has its own switch in the settings.
-- **Card colours.** Rules built from your board's own labels and fields give cards a coloured border and a tag. Labels and fields with fixed choices take a value from a list, for example *Priority is P0: Critical* or *Label is not kind/internal*. Free-text fields, like Customer, match any value or one you type. *Show value* adds the card's value to the tag, like `Customer · Globex`. The first matching rule colours the border; every match adds its tag. A field value shown as a tag hides GitHub's own chip for it, so nothing shows twice.
+- **Card colours.** Rules built from your board's own labels and fields give cards a coloured border and a tag. Labels and fields with fixed choices take a value from a list, for example *Priority is P0: Critical* or *Label is not kind/internal*. Free-text fields, like Customer, match any value or one you type, and *Show value* adds the card's value to the tag, like `Customer · Globex`. The first matching rule colours the border; every match adds its tag. A field value shown as a tag hides GitHub's own chip for it, so nothing shows twice.
 - **Copy link.** A small copy button right after `repo #123` copies the issue URL and shows a short "Copied" message. It does not open the card or start a drag.
 
 ### In the toolbar
@@ -56,7 +56,7 @@ Badges follow the board's **Status** column and **In progress** by default. If y
 | **Connect GitHub** | Your token. **Connect** checks it and saves it. | none |
 | **Your board** | Organization and board number. Paste the board link into either box to fill both. Under **Advanced**, repositories to leave out of My cards. | none, set on first use |
 | **Who's on it** | A switch for person badges. The field and statuses that put a badge on a card: the board's own `Status` column or an issue field. The first status drives the number on the icon. Below, optional names and colours: everyone gets their GitHub first name and an automatic colour; pick a login to change it. My cards uses the same field and statuses, even with badges off. | on, Status, In progress |
-| **Card colours** | A switch, then your rules: a label or field, *is* or *is not* and a value from its choices, or, for a free-text field, *has any value* or *is* and a typed value. A tag text, *Show value*, and a colour. The first matching rule colours the border. | on, no rules |
+| **Card colours** | A switch, then your rules: a label or field, *is* or *is not* and a value from its choices, or, for a free-text field, *has any value* or *is* and a typed value. A tag text, *Show value* for free-text fields, and a colour. The first matching rule colours the border. | on, no rules |
 | **Copy link** | A switch for the copy button. | on |
 
 Repositories to leave out and an extra filter in the board's own syntax are under **Advanced** in **Your board**.

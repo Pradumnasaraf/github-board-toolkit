@@ -289,9 +289,11 @@ function addRuleRow(rule = {}) {
     if (any) value.value = "";
     const v = value.value.trim();
     const base = text.value.trim() || (any ? target.value.trim() : op.value === "not" && v ? `Not ${v}` : v);
-    const isLabel = targetKind(target.value) === "label";
-    row.querySelector(".r-show").hidden = isLabel || op.value === "not";
-    const withValue = show.checked && !isLabel && op.value !== "not";
+    // Show value is only for free-text fields, where the value is typed rather than picked.
+    // Before the board loads (kind unknown) a saved choice is kept, just not shown.
+    const kind = targetKind(target.value);
+    row.querySelector(".r-show").hidden = kind !== "text" || op.value === "not";
+    const withValue = show.checked && (kind === "text" || kind === "unknown") && op.value !== "not";
     preview.textContent = (withValue && base ? `${base} · ${any ? "…" : v || "…"}` : base) || "Tag";
   };
 
@@ -370,7 +372,7 @@ function serializeRules() {
       value: row.querySelector(".r-value").value.trim(),
       text: row.querySelector(".r-text").value.trim(),
       color: row.querySelector(".r-color").value,
-      showValue: row.querySelector(".r-show-value").checked,
+      showValue: ["text", "unknown"].includes(targetKind(row.querySelector(".r-target").value)) && row.querySelector(".r-show-value").checked,
     }))
     .filter((r) => r.target && (r.value || r.op === "any"));
 }
