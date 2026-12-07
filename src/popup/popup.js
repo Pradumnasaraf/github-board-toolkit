@@ -119,6 +119,15 @@ function render(data) {
         row.classList.add("customer");
         ref.append(el("span", "issue-flag customer", it.customer === true ? "customer" : it.customer));
       }
+      for (const t of it.tags || []) {
+        const flag = el("span", "issue-flag rule", t.text);
+        flag.style.setProperty("--flag", t.color);
+        ref.append(flag);
+      }
+      if (!it.critical && !it.customer && it.tags?.length) {
+        row.classList.add("rule");
+        row.style.setProperty("--rule", it.tags[0].color);
+      }
       row.querySelector(".row-title").textContent = it.title;
       row.querySelector(".held").textContent = held(it.at);
       frag.append(row);

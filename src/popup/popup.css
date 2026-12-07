@@ -266,6 +266,12 @@ footer a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
   background: color-mix(in srgb, var(--customer, #f97316) 14%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--customer, #f97316) 55%, transparent);
 }
+.row-ref .issue-flag.rule {
+  color: color-mix(in srgb, var(--flag, #8b5cf6) 75%, var(--text));
+  background: color-mix(in srgb, var(--flag, #8b5cf6) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--flag, #8b5cf6) 55%, transparent);
+}
 .row-ref .issue-flag.critical { color: #fff; background: var(--critical, #dc2626); }
 .row.customer { border-color: var(--customer, #f97316); }
+.row.rule { border-color: var(--rule, #8b5cf6); }
 .row.critical { border-color: var(--critical, #dc2626); }

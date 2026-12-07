@@ -132,6 +132,22 @@
         <div class="toggle-text"><strong>P0 issues</strong><small>Cards whose Priority is P0</small></div>
         <label class="switch"><input type="checkbox" id="critical-on" role="switch" aria-label="Highlight P0 issues"><span></span></label>
       </div>
+      <div class="rules-block">
+        <strong class="sub">Your own highlights</strong>
+        <p class="help">Match a label, like <code>kind/highlight</code>, or a field value, like <code>Priority = P1</code>. Matching cards get the tag and, if they have no Customer or P0 border, the colour as their border.</p>
+        <div class="people-head rules-head" aria-hidden="true"><span></span><span>Label, or Field = value</span><span>Tag text</span><span>Preview</span><span></span></div>
+        <div class="people rules" id="rules" role="list"></div>
+        <button class="btn add" id="add-rule" type="button"><span aria-hidden="true">+</span> Add highlight</button>
+      </div>
+      <template id="rule-tpl">
+        <div class="person rule" role="listitem">
+          <label class="swatch" title="Pick a colour"><input type="color" class="r-color" aria-label="Colour"><span></span></label>
+          <input type="text" class="r-match" spellcheck="false" autocomplete="off" placeholder="kind/highlight" aria-label="Label, or Field = value">
+          <input type="text" class="r-text" spellcheck="false" autocomplete="off" placeholder="Same as the match" aria-label="Tag text">
+          <span class="chip-preview" aria-hidden="true"></span>
+          <button class="icon-x" type="button" aria-label="Remove highlight">×</button>
+        </div>
+      </template>
       <details class="advanced">
         <summary>Advanced</summary>
         <div class="pair">

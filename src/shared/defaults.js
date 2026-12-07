@@ -19,6 +19,8 @@ const QGT_DEFAULTS = Object.freeze({
   criticalPriority: "P0",
   customerOn: true,
   criticalOn: true,
+  // Your own highlights: [{ match, text, color }]. match is a label, or "Field = value".
+  highlights: [],
   customerColor: "#f97316",
   criticalColor: "#dc2626",
   staleDays: 3,

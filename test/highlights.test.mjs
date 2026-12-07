@@ -22,7 +22,7 @@ describe("who set the status", () => {
         event("Stage", "Done", "carol", "2026-12-03T10:00:00Z"),
       ],
     });
-    assert.deepEqual(summarize(i), { status: "In progress", login: "bob", at: "2026-12-02T10:00:00Z", customer: null, critical: null });
+    assert.deepEqual(summarize(i), { status: "In progress", login: "bob", at: "2026-12-02T10:00:00Z", customer: null, critical: null, tags: [] });
   });
 
   test("a first value set through IssueFieldAddedEvent counts", () => {
@@ -93,5 +93,47 @@ describe("critical highlight", () => {
 
   test("no priority field on the issue is not critical", () => {
     assert.equal(summarize(issue()).critical, null);
+  });
+});
+
+describe("your own highlights", () => {
+  const rules = (list) => context.parseRules(list);
+  const withRules = (list) => settings({ rules: rules(list) });
+
+  test("a label rule tags the card, case-insensitively", () => {
+    const s = withRules([{ match: "kind/highlight", text: "Highlight", color: "#0ea5e9" }]);
+    assert.deepEqual(summarize(issue({ labels: ["Kind/Highlight"] }), s).tags, [{ text: "Highlight", color: "#0ea5e9" }]);
+  });
+
+  test("a field rule matches the whole value", () => {
+    const s = withRules([{ match: "Priority = P1: Must Have", text: "P1", color: "#eab308" }]);
+    assert.deepEqual(summarize(issue({ fields: { Priority: "p1: must have" } }), s).tags, [{ text: "P1", color: "#eab308" }]);
+    assert.deepEqual(summarize(issue({ fields: { Priority: "P2: Should Have" } }), s).tags, []);
+  });
+
+  test("every matching rule adds a tag, in the order of the settings", () => {
+    const s = withRules([
+      { match: "kind/security", text: "Security", color: "#ec4899" },
+      { match: "kind/highlight", text: "Highlight", color: "#0ea5e9" },
+    ]);
+    const tags = summarize(issue({ labels: ["kind/highlight", "kind/security"] }), s).tags;
+    assert.deepEqual(tags.map((x) => x.text), ["Security", "Highlight"]);
+  });
+
+  test("an empty tag text falls back to the label or the value", () => {
+    const list = JSON.parse(JSON.stringify(rules([{ match: "kind/highlight" }, { match: "Team = Umbrella" }])));
+    assert.equal(list[0].text, "kind/highlight");
+    assert.equal(list[1].text, "Umbrella");
+  });
+
+  test("rows without a match are dropped and a bad colour gets the default", () => {
+    const list = JSON.parse(JSON.stringify(rules([{ match: "  ", text: "x" }, { match: "kind/bug", color: "red" }])));
+    assert.equal(list.length, 1);
+    assert.equal(list[0].color, "#8b5cf6");
+  });
+
+  test("anything that is not a list means no rules", () => {
+    assert.equal(rules("kind/highlight").length, 0);
+    assert.equal(rules(undefined).length, 0);
   });
 });

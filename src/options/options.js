@@ -6,7 +6,7 @@ const DEFAULTS = QGT_DEFAULTS;
 const KEYS = [
   "token", "field", "statuses", "project", "hiddenRepos", "basketExtra", "basketFilter", "names",
   "customerOn", "criticalOn", "customerColor", "criticalColor",
-  "customerField", "customerLabel", "priorityField", "criticalPriority",
+  "customerField", "customerLabel", "priorityField", "criticalPriority", "highlights",
 ];
 const PEOPLE_COLORS = ["#38bdf8", "#f472b6", "#a78bfa", "#fb923c", "#2dd4bf", "#facc15", "#4ade80"];
 
@@ -24,6 +24,7 @@ const ui = {
   extraFilter: $("extra-filter"),
   field: $("field"),
   people: $("people"),
+  rules: $("rules"),
   customerOn: $("customer-on"),
   criticalOn: $("critical-on"),
   customerColor: $("customer-color"),
@@ -193,6 +194,44 @@ function serializePeople() {
 
 $("add-person").addEventListener("click", () => addPersonRow().querySelector(".p-login").focus());
 
+// --- Your own highlights: one row per rule; stored as [{ match, text, color }] -----------------------
+
+const RULE_COLORS = ["#8b5cf6", "#0ea5e9", "#14b8a6", "#eab308", "#ec4899", "#64748b"];
+
+function addRuleRow(rule = {}) {
+  const row = $("rule-tpl").content.firstElementChild.cloneNode(true);
+  const match = row.querySelector(".r-match");
+  const text = row.querySelector(".r-text");
+  const color = row.querySelector(".r-color");
+  const preview = row.querySelector(".chip-preview");
+  match.value = rule.match || "";
+  text.value = rule.text || "";
+  color.value = rule.color || RULE_COLORS[ui.rules.children.length % RULE_COLORS.length];
+  const sync = () => {
+    paintSwatch(color);
+    row.style.setProperty("--swatch", color.value);
+    const m = match.value.trim();
+    preview.textContent = text.value.trim() || (m.includes("=") ? m.split("=").slice(1).join("=").trim() : m) || "Tag";
+  };
+  for (const el of [match, text, color]) el.addEventListener("input", sync);
+  row.querySelector(".icon-x").addEventListener("click", () => row.remove());
+  ui.rules.append(row);
+  sync();
+  return row;
+}
+
+function serializeRules() {
+  return [...ui.rules.querySelectorAll(".rule")]
+    .map((row) => ({
+      match: row.querySelector(".r-match").value.trim(),
+      text: row.querySelector(".r-text").value.trim(),
+      color: row.querySelector(".r-color").value,
+    }))
+    .filter((r) => r.match);
+}
+
+$("add-rule").addEventListener("click", () => addRuleRow().querySelector(".r-match").focus());
+
 // --- Load, save, reset ----------------------------------------------------------------------------
 
 function fill(s) {
@@ -212,6 +251,8 @@ function fill(s) {
 
   ui.people.replaceChildren();
   for (const person of parsePeople(s.names ?? DEFAULTS.names)) addPersonRow(person);
+  ui.rules.replaceChildren();
+  for (const rule of Array.isArray(s.highlights) ? s.highlights : DEFAULTS.highlights) addRuleRow(rule);
 
   ui.customerOn.checked = s.customerOn ?? DEFAULTS.customerOn;
   ui.criticalOn.checked = s.criticalOn ?? DEFAULTS.criticalOn;
@@ -245,6 +286,7 @@ $("save").addEventListener("click", async () => {
     customerLabel: ui.customerLabel.value.trim(),
     priorityField: ui.priorityField.value.trim(),
     criticalPriority: ui.criticalPriority.value.trim(),
+    highlights: serializeRules(),
   });
   await api.storage.local.remove("basketFilter");
   say(ui.saveResult, ui.token.value.trim() ? "Saved. Reload the board to see it." : "Saved. Connect GitHub to see anything.", Boolean(ui.token.value.trim()));

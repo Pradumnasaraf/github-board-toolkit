@@ -13,15 +13,16 @@ A browser extension that makes a GitHub project board work for QA. See who holds
 ### On the board
 
 - **Who holds the card.** Under each issue number, a badge in that person's colour shows who moved the card to its current status (for example In progress or Waiting for clarification). Hover it to see the exact date.
-- **Customer and P0 highlights.** Cards with the Customer field filled in get an orange border and a `Customer · Globex` tag. P0 cards get a red border and a `P0` tag. GitHub's own Customer and P0 chips are hidden while the extension runs, so nothing shows twice. Turn the extension off and they come back.
-- **Copy link.** A small copy button right after `repo #123` copies the issue URL. It does not open the card or start a drag.
+- **Customer and P0 highlights.** Cards with the Customer field filled in, or the `kind/customer-request` label, get an orange border and a `Customer · Globex` tag. P0 cards get a red border and a `P0` tag. GitHub's own Customer and P0 chips are hidden while the extension runs, so nothing shows twice. Turn the extension off and they come back.
+- **Your own highlights.** Add rules in the settings: a label (`kind/highlight`) or a field value (`Priority = P1`), a tag text and a colour. Matching cards get the tag, and the colour as their border when they have no Customer or P0 border.
+- **Copy link.** A small copy button right after `repo #123` copies the issue URL and shows a short "Copied" message. It does not open the card or start a drag.
 
 ### In the toolbar
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/popup-dark.png"><img align="right" src="docs/screenshots/popup-light.png" alt="The basket popup: counts per status, then your cards, longest held first" width="300"></picture>
 
 - **Your QA basket.** Click the icon to see every card you hold, grouped by status, the ones you have held longest first.
-- **At a glance.** How long you have held each card, a red dot after 3 days, `OPEN` or `CLOSED`, and the same Customer and P0 tags as the board.
+- **At a glance.** How long you have held each card, a red dot after 3 days, `OPEN` or `CLOSED`, and the same Customer, P0 and custom tags as the board.
 - **A number on the icon.** How many cards you have In progress, refreshed every 5 minutes.
 - **Instant.** The popup shows the last result straight away, then refreshes in place.
 
@@ -57,7 +58,7 @@ Run `npm install && npm run build`, then load `dist/qa-github-toolkit-<version>-
 | **Your board** | Organization and board number. Paste the board link into either box to fill both. Repositories to leave out of your basket, as chips. | kestra-io/15 |
 | **Statuses** | Which statuses mean someone holds a card. The first one drives the number on the icon. | In progress, Waiting for clarification |
 | **Names and colours** | Optional. The name and colour a person's badge shows. Everyone gets a badge either way. | none |
-| **Highlights** | A switch and a colour for Customer issues and for P0 issues. A card counts as a customer issue if its Customer field is filled in or it has the `kind/customer-request` label. | both on, orange and red |
+| **Highlights** | A switch and a colour for Customer issues and for P0 issues. A card counts as a customer issue if its Customer field is filled in or it has the `kind/customer-request` label. Below them, **+ Add highlight** adds your own rules. | both on, orange and red, no rules |
 
 Field names (`QA Status`, `Customer`, `Priority`) and an extra filter in the board's own syntax are under **Advanced** in each section.
 

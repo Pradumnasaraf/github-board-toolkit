@@ -85,6 +85,24 @@ function hideFieldChip(card, value) {
 
 // --- Copy-link button beside "repo #123" -------------------------------------------------------
 
+// A short message at the bottom of the page after a copy. One toast at a time; a new copy restarts it.
+let toastTimer = null;
+function toast(text, ok = true) {
+  let t = document.getElementById("qgt-toast");
+  if (!t) {
+    t = document.createElement("div");
+    t.id = "qgt-toast";
+    t.setAttribute("role", "status");
+    t.setAttribute("aria-live", "polite");
+    document.body.appendChild(t);
+  }
+  t.textContent = text;
+  t.classList.toggle("qgt-toast-err", !ok);
+  t.classList.add("qgt-toast-show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("qgt-toast-show"), 1800);
+}
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 function svgIcon(paths) {
@@ -103,7 +121,7 @@ const COPY_PATHS = ["M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.7
 const DONE_PATHS = ["M3.5 8.5l3 3 6-7"];
 
 // The button must not open the card or start a drag, so it stops those events before GitHub sees them.
-function copyButton(url) {
+function copyButton(url, ref) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "qgt-copy";
@@ -120,8 +138,10 @@ function copyButton(url) {
       btn.classList.add("qgt-copied");
       btn.replaceChildren(svgIcon(DONE_PATHS));
       btn.title = "Copied";
+      toast(ref ? `Copied link to ${ref}` : "Link copied");
     } catch {
       btn.title = "Could not copy";
+      toast("Could not copy the link", false);
     }
     setTimeout(() => {
       btn.classList.remove("qgt-copied");
@@ -138,11 +158,11 @@ function ensureCopyButton(anchor, url) {
     next.dataset.url = url;
     return;
   }
-  anchor.insertAdjacentElement("afterend", copyButton(url));
+  anchor.insertAdjacentElement("afterend", copyButton(url, anchor.textContent.trim()));
 }
 
-// One line per card under its top row: the owner badge, then the customer and critical tags.
-// The card itself gets a coloured border: red for critical, orange for customer.
+// One line per card under its top row: the owner badge, then the critical, customer and your own tags.
+// The card itself gets one coloured border: critical first, then customer, then your first matching rule.
 function render(card, anchor, link, info, statuses, names) {
   if (link && anchor !== link) ensureCopyButton(anchor, link.href.split(/[?#]/)[0]);
   const idx = info ? statuses.findIndex((s) => s.toLowerCase() === String(info.status).toLowerCase()) : -1;
@@ -151,11 +171,16 @@ function render(card, anchor, link, info, statuses, names) {
   const color = cls ? personColor(info.login, names) : "";
   const customer = info?.customer || null;
   const critical = info?.critical || null;
+  const tags = Array.isArray(info?.tags) ? info.tags : [];
+  const ruleBorder = !critical && !customer && tags.length ? tags[0].color : "";
   // GitHub re-renders cards, which can drop our classes or nodes, so both are re-checked every scan.
   card.classList.toggle("qgt-hl-critical", Boolean(critical));
   card.classList.toggle("qgt-hl-customer", Boolean(customer) && !critical);
-  const showsSomething = Boolean(cls || customer || critical);
-  const sig = JSON.stringify([cls, who, color, customer, critical]);
+  card.classList.toggle("qgt-hl-rule", Boolean(ruleBorder));
+  if (ruleBorder) card.style.setProperty("--qgt-rule", ruleBorder);
+  else card.style.removeProperty("--qgt-rule");
+  const showsSomething = Boolean(cls || customer || critical || tags.length);
+  const sig = JSON.stringify([cls, who, color, customer, critical, tags]);
   if (card.dataset.qgtSig === sig && (!showsSomething || card.querySelector(".qgt-line, .qgt-badge, .qgt-tag"))) {
     if (typeof customer === "string") hideFieldChip(card, customer);
     if (critical) hideFieldChip(card, critical);
@@ -171,6 +196,11 @@ function render(card, anchor, link, info, statuses, names) {
   if (cls) parts.push(ownerBadge(info, cls, who, color));
   if (critical) parts.push(tag("qgt-tag-critical", critical.split(":")[0].trim(), critical));
   if (customer) parts.push(tag("qgt-tag-customer", customer === true ? "Customer" : `Customer · ${customer}`, customer === true ? "Customer issue" : `Customer: ${customer}`));
+  for (const t of tags) {
+    const el = tag("qgt-tag-rule", t.text, t.text);
+    el.style.setProperty("--qgt-rule-tag", t.color);
+    parts.push(el);
+  }
   if (!parts.length) return;
 
   const row = topRow(card, anchor, link);
@@ -212,7 +242,7 @@ function schedule() {
 }
 
 const OURS = ["qgt-badge", "qgt-tag", "qgt-line", "qgt-copy"];
-const ours = (n) => n.nodeType !== 1 || n.id === "qgt-notice" || OURS.some((c) => n.classList?.contains(c)) || n.parentElement?.classList?.contains("qgt-copy");
+const ours = (n) => n.nodeType !== 1 || n.id === "qgt-notice" || n.id === "qgt-toast" || OURS.some((c) => n.classList?.contains(c)) || n.parentElement?.classList?.contains("qgt-copy");
 new MutationObserver((muts) => {
   if (muts.every((m) => [...m.addedNodes].every(ours) && [...m.removedNodes].every(ours))) return;
   schedule();

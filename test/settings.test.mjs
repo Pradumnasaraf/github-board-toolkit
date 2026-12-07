@@ -50,6 +50,13 @@ describe("settings defaults", () => {
     assert.equal(s.criticalPriority, "P0");
     assert.deepEqual(plain(s.names), {});
     assert.equal(s.basketFilter, "");
+    assert.deepEqual(plain(s.rules), []);
+  });
+
+  test("stored highlight rules reach the settings", async () => {
+    const { context } = loadServiceWorker({ storage: { highlights: [{ match: "kind/highlight", text: "Highlight", color: "#0ea5e9" }] } });
+    const s = plain(await context.getSettings());
+    assert.deepEqual(s.rules, [{ label: "kind/highlight", text: "Highlight", color: "#0ea5e9" }]);
   });
 
   test("stored values win, including empty ones that turn a highlight off", async () => {

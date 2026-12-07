@@ -36,6 +36,23 @@ function parseNames(raw) {
   return out;
 }
 
+// Custom highlight rules from the settings. match is a label, or "Field = value" for a field.
+// The tag text falls back to the label or the value. Rows without a match are dropped.
+function parseRules(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const r of raw) {
+    const match = String(r?.match || "").trim();
+    if (!match) continue;
+    const color = /^#[0-9a-fA-F]{6}$/.test(r?.color) ? r.color : "#8b5cf6";
+    const text = String(r?.text || "").trim();
+    const m = match.match(/^(.+?)\s*=\s*(.+)$/);
+    if (m) out.push({ field: m[1].trim(), value: m[2].trim(), text: text || m[2].trim(), color });
+    else out.push({ label: match, text: text || match, color });
+  }
+  return out;
+}
+
 // The basket filter: hidden repositories plus the extra filter. Installs from before the
 // hidden-repositories setting kept one raw filter string, which still works until they save again.
 function basketFilter(s) {
@@ -46,7 +63,7 @@ function basketFilter(s) {
 }
 
 async function getSettings() {
-  const s = await api.storage.local.get(["token", "field", "statuses", "project", "basketFilter", "hiddenRepos", "basketExtra", "names", "customerField", "customerLabel", "priorityField", "criticalPriority", "customerColor", "criticalColor", "customerOn", "criticalOn"]);
+  const s = await api.storage.local.get(["token", "field", "statuses", "project", "basketFilter", "hiddenRepos", "basketExtra", "names", "customerField", "customerLabel", "priorityField", "criticalPriority", "customerColor", "criticalColor", "customerOn", "criticalOn", "highlights"]);
   const [owner, number] = String(s.project || DEFAULTS.project).split("/");
   return {
     token: (s.token || "").trim(),
@@ -62,6 +79,7 @@ async function getSettings() {
     priorityField: (s.criticalOn ?? DEFAULTS.criticalOn) ? (s.priorityField ?? DEFAULTS.priorityField).trim() : "",
     criticalPriority: (s.criticalOn ?? DEFAULTS.criticalOn) ? (s.criticalPriority ?? DEFAULTS.criticalPriority).trim() : "",
     colors: { customer: s.customerColor || DEFAULTS.customerColor, critical: s.criticalColor || DEFAULTS.criticalColor },
+    rules: parseRules(s.highlights ?? DEFAULTS.highlights),
   };
 }
 
@@ -112,8 +130,8 @@ function latestChange(nodes, field) {
   return { status: last.newValue ?? last.value ?? null, login: last.actor?.login ?? "ghost", at: last.createdAt };
 }
 
-// Who set the status, plus the highlight flags: the customer name (or true for a label-only match)
-// and the critical priority value, when the issue has them.
+// Who set the status, plus the highlight flags: the customer name (or true for a label-only match),
+// the critical priority value, and a { text, color } tag for each of your own rules that matches.
 function summarize(issue, settings) {
   const values = issue?.issueFieldValues?.nodes || [];
   const fieldValue = (name) => {
@@ -125,7 +143,10 @@ function summarize(issue, settings) {
   const customer = customerName || (settings.customerLabel && labels.includes(settings.customerLabel.toLowerCase()) ? true : null);
   const priority = settings.priorityField ? fieldValue(settings.priorityField) : "";
   const critical = settings.criticalPriority && priority.toLowerCase().startsWith(settings.criticalPriority.toLowerCase()) ? priority : null;
-  return { ...latestChange(issue?.timelineItems?.nodes, settings.field), customer, critical };
+  const tags = (settings.rules || [])
+    .filter((r) => (r.label ? labels.includes(r.label.toLowerCase()) : fieldValue(r.field).toLowerCase() === r.value.toLowerCase()))
+    .map((r) => ({ text: r.text, color: r.color }));
+  return { ...latestChange(issue?.timelineItems?.nodes, settings.field), customer, critical, tags };
 }
 
 // GitHub sometimes returns an empty timeline for an issue inside a large aliased query, with no error.
@@ -257,7 +278,7 @@ async function buildBasket() {
     const w = who[keys[i]];
     if (!w || w.login?.toLowerCase() !== login.toLowerCase()) return;
     const g = groups.find((x) => x.status.toLowerCase() === String(w.status).toLowerCase());
-    if (g) g.items.push({ repo: it.repository.nameWithOwner, number: it.number, title: it.title, url: it.url, state: it.state, at: w.at, customer: w.customer, critical: w.critical });
+    if (g) g.items.push({ repo: it.repository.nameWithOwner, number: it.number, title: it.title, url: it.url, state: it.state, at: w.at, customer: w.customer, critical: w.critical, tags: w.tags || [] });
   });
   for (const g of groups) g.items.sort((a, b) => a.at.localeCompare(b.at)); // longest held first
   return { login, groups, project: `${settings.owner}/${settings.number}`, projectUrl: url, colors: settings.colors, updated: Date.now() };
