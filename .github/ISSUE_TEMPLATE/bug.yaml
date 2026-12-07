@@ -1,4 +1,4 @@
-name: 🐛 Bug
+name: Bug
 description: Something on the board, in the popup or in the settings does not work.
 title: "[BUG] <description>"
 labels: ["bug"]

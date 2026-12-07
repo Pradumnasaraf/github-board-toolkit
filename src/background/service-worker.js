@@ -1,6 +1,6 @@
 // Background script (service worker on Chromium, event page on Firefox).
 // It runs every GitHub GraphQL call so the token never reaches a page, and keeps
-// the toolbar count of the user's QA basket up to date.
+// the toolbar count of the user's cards (My cards) up to date.
 const api = typeof browser !== "undefined" && browser.runtime ? browser : chrome;
 
 const GRAPHQL_URL = "https://api.github.com/graphql";
@@ -111,7 +111,8 @@ issueFieldValues(first: 30) { nodes {
   ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } }
   ... on IssueFieldTextValue { value field { ... on IssueFieldText { name } } }
 } }
-timelineItems(last: 100, itemTypes: [ISSUE_FIELD_CHANGED_EVENT, ISSUE_FIELD_ADDED_EVENT]) { nodes {
+timelineItems(last: 100, itemTypes: [ISSUE_FIELD_CHANGED_EVENT, ISSUE_FIELD_ADDED_EVENT, PROJECT_V2_ITEM_STATUS_CHANGED_EVENT]) { nodes {
+  ... on ProjectV2ItemStatusChangedEvent { createdAt status actor { login ... on User { name } } project { number owner { ... on Organization { login } ... on User { login } } } }
   ... on IssueFieldChangedEvent { createdAt newValue actor { login ... on User { name } } issueField { ... on IssueFieldSingleSelect { name } } }
   ... on IssueFieldAddedEvent { createdAt value actor { login ... on User { name } } issueField { ... on IssueFieldSingleSelect { name } } }
 } }`;
@@ -130,13 +131,24 @@ function batchQuery(keys) {
   return { query: `query(${defs.join(", ")}) { ${parts.join("\n")} }`, variables };
 }
 
-function latestChange(nodes, field) {
-  const events = (nodes || []).filter((n) => n?.issueField?.name?.toLowerCase() === field.toLowerCase());
+// The latest change of the tracked field. Two kinds of events count:
+// - an issue field (like "QA Status") changed or set, when its name matches the setting;
+// - the board's own Status column changed, when the setting is "Status" and the event is on this board.
+function latestChange(nodes, settings) {
+  const field = String(settings.field || "").toLowerCase();
+  const owner = String(settings.owner || "").toLowerCase();
+  const events = (nodes || []).filter((n) => {
+    if (n?.issueField) return n.issueField.name?.toLowerCase() === field;
+    if (n?.project) return field === "status" && n.project.number === settings.number && String(n.project.owner?.login || "").toLowerCase() === owner;
+    return false;
+  });
+  // Mixed event types are not guaranteed to come back in time order, so sort them.
+  events.sort((x, y) => String(x.createdAt).localeCompare(String(y.createdAt)));
   const last = events[events.length - 1];
   if (!last) return { status: null };
   // The first word of the GitHub profile name, for people the settings do not name.
   const name = String(last.actor?.name || "").trim().split(/\s+/)[0] || null;
-  return { status: last.newValue ?? last.value ?? null, login: last.actor?.login ?? "ghost", name, at: last.createdAt };
+  return { status: last.newValue ?? last.value ?? last.status ?? null, login: last.actor?.login ?? "ghost", name, at: last.createdAt };
 }
 
 // Who set the status, plus the highlight flags: the customer name (or true for a label-only match),
@@ -160,7 +172,7 @@ function summarize(issue, settings) {
       return r.not ? !hit : hit;
     })
     .map((r) => ({ text: r.text, color: r.color }));
-  return { ...latestChange(issue?.timelineItems?.nodes, settings.field), customer, critical, tags };
+  return { ...latestChange(issue?.timelineItems?.nodes, settings), customer, critical, tags };
 }
 
 // GitHub sometimes returns an empty timeline for an issue inside a large aliased query, with no error.
@@ -226,14 +238,14 @@ async function lookup(keys) {
   }
 }
 
-// --- The user's basket -----------------------------------------------------------------------
+// --- My cards: the cards the user holds -----------------------------------------------------------------------
 
 async function getViewer(token) {
   if (!viewerLogin) viewerLogin = (await graphql(token, "query { viewer { login } }")).viewer.login;
   return viewerLogin;
 }
 
-// The project filter bar addresses an issue field by its slug: "QA Status" -> qa-status.
+// The project filter bar addresses a field by its slug: "QA Status" -> qa-status, "Status" -> status.
 function fieldSlug(field) {
   return field.toLowerCase().trim().replace(/\s+/g, "-");
 }
@@ -313,8 +325,8 @@ async function setBadge(data) {
   await api.action.setBadgeText({ text: n ? String(n) : data?.error && !setupNeeded ? "!" : "" });
   await api.action.setTitle({
     title: data?.groups
-      ? `QA GitHub Toolkit: ${data.groups.map((g) => `${g.items.length} ${g.status}`).join(", ")}`
-      : "QA GitHub Toolkit",
+      ? `GitHub Board Toolkit: ${data.groups.map((g) => `${g.items.length} ${g.status}`).join(", ")}`
+      : "GitHub Board Toolkit",
   });
 }
 
@@ -338,6 +350,24 @@ async function basket(force = false) {
 // --- Suggestions for the settings page -------------------------------------------------------
 // What the board's issues use: labels, field names with their values, repositories and assignees.
 // The settings page turns them into dropdowns so names are picked, not typed.
+
+// The board's own Status column and its options, so "Status" shows up next to the issue fields.
+const STATUS_FIELD_QUERY = `query($owner: String!, $number: Int!) {
+  organization(login: $owner) { projectV2(number: $number) { field(name: "Status") { ... on ProjectV2SingleSelectField { name options { name } } } } }
+}`;
+
+async function boardStatusOptions(settings) {
+  const vars = { owner: settings.owner, number: settings.number };
+  let data;
+  try {
+    data = await graphql(settings.token, STATUS_FIELD_QUERY, vars);
+  } catch (e) {
+    if (!/organization/i.test(String(e.message))) throw e;
+    data = await graphql(settings.token, STATUS_FIELD_QUERY.replace("organization(login: $owner)", "user(login: $owner)"), vars);
+  }
+  const field = (data.organization ?? data.user)?.projectV2?.field;
+  return field?.options ? { name: field.name, values: field.options.map((o) => o.name) } : null;
+}
 
 async function suggestions() {
   const settings = await getSettings();
@@ -368,6 +398,9 @@ async function suggestions() {
     const people = [...logins.values()].sort((a, b) => a.login.localeCompare(b.login));
     const out = { labels: sorted(labels.values()), fields: {}, repos: sorted(repos), logins: people.map((p) => p.login), people };
     for (const f of fields.values()) out.fields[f.name] = sorted(f.values.values());
+    // The board's own Status column, in the board's order (Todo, In progress, Done). Kept apart from the
+    // issue fields: badges can follow it, but highlight rules only read issue fields and labels.
+    out.boardStatus = await boardStatusOptions(settings).catch(() => null);
     return out;
   } catch (e) {
     return { ...empty, error: String(e.message || e) };

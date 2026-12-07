@@ -41,6 +41,32 @@ describe("who set the status", () => {
   });
 });
 
+describe("the board's own Status column", () => {
+  const moved = (status, login, at, owner = "acme-labs", number = 7) => ({ createdAt: at, status, actor: { login }, project: { number, owner: { login: owner } } });
+  const onBoard = (over = {}) => settings({ field: "Status", owner: "acme-labs", number: 7, ...over });
+
+  test("a Status change on this board says who moved the card", () => {
+    const i = issue({ events: [moved("Todo", "alexk", "2026-12-01T10:00:00Z"), moved("In progress", "samlee", "2026-12-02T10:00:00Z")] });
+    const r = summarize(i, onBoard());
+    assert.deepEqual([r.status, r.login, r.at], ["In progress", "samlee", "2026-12-02T10:00:00Z"]);
+  });
+
+  test("Status changes on other boards are ignored", () => {
+    const i = issue({ events: [moved("In progress", "samlee", "2026-12-02T10:00:00Z", "acme-labs", 9), moved("Done", "alexk", "2026-12-03T10:00:00Z", "globex", 7)] });
+    assert.equal(summarize(i, onBoard()).status, null);
+  });
+
+  test("an issue field setting ignores the board's Status column", () => {
+    const i = issue({ events: [event("QA Status", "Todo", "alexk", "2026-12-01T10:00:00Z"), moved("Done", "samlee", "2026-12-05T10:00:00Z")] });
+    assert.equal(summarize(i, onBoard({ field: "QA Status" })).status, "Todo");
+  });
+
+  test("events that arrive out of order still give the latest change", () => {
+    const i = issue({ events: [moved("Done", "alexk", "2026-12-04T10:00:00Z"), moved("In progress", "samlee", "2026-12-02T10:00:00Z")] });
+    assert.equal(summarize(i, onBoard()).status, "Done");
+  });
+});
+
 describe("who set the status: name", () => {
   test("the first word of the GitHub name comes along for the badge", () => {
     const e = event("QA Status", "In progress", "samlee", "2026-12-02T10:00:00Z");

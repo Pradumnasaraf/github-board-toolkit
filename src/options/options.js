@@ -180,7 +180,7 @@ function addBoardPeople() {
   }
 }
 
-// "Badges appear when someone sets QA Status to In progress or Waiting for clarification."
+// "Badges appear when someone sets Status to In progress or Review."
 function updateTriggerLine() {
   const field = ui.field.value.trim() || DEFAULTS.field;
   const statuses = [...$("status-tags").querySelectorAll(".tag > span:first-child")].map((t) => t.textContent);
@@ -327,7 +327,7 @@ function loadBoard() {
   api.runtime.sendMessage({ type: "suggestions" }).catch(() => null).then((res) => {
     board = res || null;
     boardError = res?.error || "";
-    boardState = res?.error ? "error" : res && (res.labels?.length || Object.keys(res.fields || {}).length) ? "ready" : "empty";
+    boardState = res?.error ? "error" : res && (res.labels?.length || Object.keys(res.fields || {}).length || res.boardStatus) ? "ready" : "empty";
     if (boardState === "ready") addBoardPeople();
     if (openBox) render();
   });
@@ -338,9 +338,16 @@ const valuesOf = (name) => {
   return key ? board.fields[key] : [];
 };
 
+// The status field can also be the board's own Status column.
+const statusValuesOf = (name) => {
+  const own = board?.boardStatus;
+  if (own && own.name.toLowerCase() === String(name).trim().toLowerCase()) return own.values;
+  return valuesOf(name);
+};
+
 const OPTIONS = {
-  field: () => Object.keys(board.fields).sort(),
-  status: () => valuesOf(ui.field.value || DEFAULTS.field),
+  field: () => [...new Set([...(board.boardStatus ? [board.boardStatus.name] : []), ...Object.keys(board.fields).sort()])],
+  status: () => statusValuesOf(ui.field.value || DEFAULTS.field),
   priority: () => valuesOf(ui.priorityField.value),
   label: () => board.labels,
   repo: () => board.repos.map((r) => shortRepo(r, ui.org.value.trim())),

@@ -20,7 +20,7 @@ describe("project filter", () => {
       if (q.includes("viewer")) return { viewer: { login: "me" } };
       return { organization: { projectV2: { url: "https://github.com/orgs/acme/projects/7", items: { pageInfo: { hasNextPage: false }, nodes: [] } } } };
     });
-    const { send } = loadServiceWorker({ storage: { token: "t", project: "acme/7", basketFilter: "-repo:acme/docs" }, fetch: gh.fetch });
+    const { send } = loadServiceWorker({ storage: { field: "QA Status", statuses: "In progress, Waiting for clarification", token: "t", project: "acme/7", basketFilter: "-repo:acme/docs" }, fetch: gh.fetch });
     await send({ type: "basket", force: true });
     const items = gh.calls.find((c) => c.query.includes("items(first: 100"));
     assert.equal(items.variables.q, '-repo:acme/docs qa-status:"In progress","Waiting for clarification"');
@@ -34,7 +34,7 @@ describe("project filter", () => {
       return { organization: { projectV2: { url: "u", items: { pageInfo: { hasNextPage: false }, nodes: [] } } } };
     });
     const { send } = loadServiceWorker({
-      storage: { token: "t", project: "acme/7", hiddenRepos: "acme/docs, acme/site", basketExtra: "label:bug", statuses: "Ready" },
+      storage: { field: "QA Status", token: "t", project: "acme/7", hiddenRepos: "acme/docs, acme/site", basketExtra: "label:bug", statuses: "Ready" },
       fetch: gh.fetch,
     });
     await send({ type: "basket", force: true });
@@ -47,7 +47,7 @@ describe("project filter", () => {
       if (q.includes("viewer")) return { viewer: { login: "me" } };
       return { organization: { projectV2: { url: "u", items: { pageInfo: { hasNextPage: false }, nodes: [] } } } };
     });
-    const { send } = loadServiceWorker({ storage: { token: "t", project: "acme/7", hiddenRepos: "", statuses: "Ready" }, fetch: gh.fetch });
+    const { send } = loadServiceWorker({ storage: { field: "QA Status", token: "t", project: "acme/7", hiddenRepos: "", statuses: "Ready" }, fetch: gh.fetch });
     await send({ type: "basket", force: true });
     assert.equal(gh.calls.find((c) => c.query.includes("items(first: 100")).variables.q, 'qa-status:"Ready"');
   });
@@ -100,7 +100,7 @@ describe("issue queries", () => {
       }
       return out;
     });
-    const { send } = loadServiceWorker({ storage: { token: "t" }, fetch: gh.fetch });
+    const { send } = loadServiceWorker({ storage: { field: "QA Status", statuses: "In progress, Waiting for clarification", token: "t" }, fetch: gh.fetch });
     const res = await send({ type: "lookup", keys: ["acme/web#1", "acme/web#2", "acme/web#3"] });
     assert.equal(res.result["acme/web#2"].status, "In progress");
     assert.equal(gh.calls.length, 2);
@@ -151,7 +151,7 @@ describe("basket", () => {
   });
 
   test("keeps only cards set by the signed-in user, grouped by status, longest held first", async () => {
-    const { send, browser } = loadServiceWorker({ storage: { token: "t", project: "acme/7" }, fetch: gh().fetch });
+    const { send, browser } = loadServiceWorker({ storage: { field: "QA Status", statuses: "In progress, Waiting for clarification", token: "t", project: "acme/7" }, fetch: gh().fetch });
     const res = JSON.parse(JSON.stringify(await send({ type: "basket", force: true })));
     assert.equal(res.login, "me");
     assert.deepEqual(res.groups.map((g) => g.status), ["In progress", "Waiting for clarification"]);
@@ -163,10 +163,9 @@ describe("basket", () => {
 });
 
 describe("first use", () => {
-  test("with the board cleared the basket asks for one and does not call GitHub", async () => {
+  test("without a board My cards asks for one and does not call GitHub", async () => {
     const gh = fakeGitHub(() => ({ viewer: { login: "me" } }));
-    // Emptying both board boxes in the settings saves "/".
-    const { send, browser } = loadServiceWorker({ storage: { token: "t", project: "/" }, fetch: gh.fetch });
+    const { send, browser } = loadServiceWorker({ storage: { token: "t" }, fetch: gh.fetch });
     assert.equal((await send({ type: "basket", force: true })).error, "no-board");
     assert.equal(gh.calls.length, 0);
     assert.equal(browser.badge.text, "");

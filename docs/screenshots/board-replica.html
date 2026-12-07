@@ -38,9 +38,9 @@ body{margin:0;font:11px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto S
 .p1{background:#fff8c5;color:#9a6700;border:1px solid #f0d97a}.p2{background:#fff8c5;color:#7d5a00;border:1px solid #eedc9a}.p0{background:#ffebe9;color:#d1242f;border:1px solid #ffcecb}
 .rel{background:#ddf4ff;color:#0969da;border:1px solid #b6e3ff}.cust{border:1px solid #d1d9e0;color:#59636e}
 </style></head><body>
-<div class="chrome"><span class="ib">≡</span><span class="logo"></span><span class="crumb"><b>acme-labs</b><span>/</span>Projects<span>/</span><b>QA Board</b> 🔒</span><span class="spacer"></span><span class="search">Type / to search</span><span class="ib">+</span><span class="ib">◷</span><span class="me"></span></div>
-<div class="head"><h1>QA Board <span style="color:#59636e;font-weight:400">🔒</span><small>Insights · Workflows 4</small></h1>
-<div class="tabs"><span class="tab">Backlog</span><span class="tab">Sprint</span><span class="tab">Platform</span><span class="tab on">QA</span><span class="tab">Releases</span><span class="tab">All issues</span></div></div>
+<div class="chrome"><span class="ib">≡</span><span class="logo"></span><span class="crumb"><b>acme-labs</b><span>/</span>Projects<span>/</span><b>Team Board</b> </span><span class="spacer"></span><span class="search">Type / to search</span><span class="ib">+</span><span class="ib">◷</span><span class="me"></span></div>
+<div class="head"><h1>Team Board <small>Insights · Workflows 4</small></h1>
+<div class="tabs"><span class="tab">Backlog</span><span class="tab">Sprint</span><span class="tab">Platform</span><span class="tab on">Team</span><span class="tab">Releases</span><span class="tab">All issues</span></div></div>
 <div class="filter"><span class="q">status:<b>Done</b> -repo:<i>acme-labs/website,acme-labs/handbook,acme-labs/design</i></span><span class="n">412</span><span class="view">View</span></div>
 <div class="board" id="board"></div>
 <script>
@@ -68,7 +68,7 @@ const cols=[
   ["api",7488,"Support key-value pairs in multi-select inputs",["feat","be"],1634,"Apr 20, 2026","Jun 1, 2026","p1","2.0"],
   ["api",8464,"Remaining issues from the June review",["feat","be"],null,"Jun 10, 2026","Jul 4, 2026","p1","2.0",null,"Globex"],
   ["web",1024,"Stored XSS in case descriptions through a markdown link",["bug","fe","sec"],1857,"Aug 21, 2026","Aug 25, 2026","p0","2.0"]]],
- ["No QA needed","#59636e",64,[["infra",6,"Create a new Postgres instance for the staging stack",["feat"],4,"Nov 12, 2024","Nov 26, 2024",null,"2.1"],
+ ["Backlog","#59636e",64,[["infra",6,"Create a new Postgres instance for the staging stack",["feat"],4,"Nov 12, 2024","Nov 26, 2024",null,"2.1"],
   ["infra",41,"Preview stack uses an outdated database image",["be"],null,"Apr 22, 2025","May 26, 2025",null,"2.1"],
   ["infra",88,"Delete old networks",["feat"],null,"May 21, 2025","May 30, 2025",null,"2.1"],
   ["infra",101,"Remove the old metrics dashboards",["bug"],null,"Jun 2, 2025","Jun 5, 2025",null,"2.1"]]],
@@ -85,7 +85,7 @@ for (const [name,color,count,cards] of cols){
   if(crit&&owner)line+=`<span class="qgt-tag qgt-tag-critical">P0</span>`;else if(crit)line+=`<span class="qgt-tag qgt-tag-critical">P0</span>`;
   if(cust)line+=`<span class="qgt-tag qgt-tag-customer">Customer · ${cust}</span>`;
   const cls=crit?"qgt-hl-critical":cust?"qgt-hl-customer":"";
-  const chips=[pr?`<span class="ch pr">⎇ #${pr}</span>`:"",...labels.map(l=>`<span class="ch ${lbl[l][1]}">${lbl[l][0]}</span>`),`<span class="ch date">Created: ${created}</span>`,`<span class="ch date">Closed: ${closed}</span>`,`<span class="ch repo">🔒 acme-labs/${repo}</span>`,(p&&!crit)?`<span class="ch ${pri[p][1]}">${pri[p][0]}</span>`:"",`<span class="ch rel">${rel}</span>`].join("");
+  const chips=[pr?`<span class="ch pr">⎇ #${pr}</span>`:"",...labels.map(l=>`<span class="ch ${lbl[l][1]}">${lbl[l][0]}</span>`),`<span class="ch date">Created: ${created}</span>`,`<span class="ch date">Closed: ${closed}</span>`,`<span class="ch repo"> acme-labs/${repo}</span>`,(p&&!crit)?`<span class="ch ${pri[p][1]}">${pri[p][0]}</span>`:"",`<span class="ch rel">${rel}</span>`].join("");
   c.querySelector('.stack').insertAdjacentHTML('beforeend',`<div data-board-card-id="${k++}" class="${cls}"><div class="top"><span class="ref">${repo} #${num}${copy}</span><img class="av" src="${av(eng[k%eng.length],"ABCDEFGHJK"[k%10])}" alt=""></div>${line?`<div class="qgt-line">${line}</div>`:""}<div class="title">${title}</div><div class="chips">${chips}</div></div>`);
  }
  board.append(c);

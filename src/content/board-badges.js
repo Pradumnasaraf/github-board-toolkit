@@ -15,7 +15,7 @@ function notice(text) {
     n.addEventListener("click", () => api.runtime.sendMessage({ type: "openOptions" }).catch(() => {}));
     document.body.appendChild(n);
   }
-  n.textContent = `QA GitHub Toolkit: ${text}`;
+  n.textContent = `GitHub Board Toolkit: ${text}`;
 }
 
 function cardInfo(card) {

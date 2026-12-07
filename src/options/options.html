@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QA GitHub Toolkit settings</title>
+  <title>GitHub Board Toolkit settings</title>
   <link rel="stylesheet" href="../shared/theme.css">
   <link rel="stylesheet" href="options.css">
 </head>
@@ -12,7 +12,7 @@
     <div class="masthead-inner">
       <img src="../../assets/icons/icon-128.png" alt="" width="40" height="40">
       <div>
-        <h1>QA GitHub Toolkit</h1>
+        <h1>GitHub Board Toolkit</h1>
         <p>Settings <span id="version"></span></p>
       </div>
     </div>
@@ -22,7 +22,7 @@
     <section class="panel attention" id="site-access" hidden>
       <div class="panel-head">
         <h2>Allow access to GitHub</h2>
-        <p>This browser asks for site access separately. Without it the badges and the basket stay empty.</p>
+        <p>This browser asks for site access separately. Without it the badges and My cards stay empty.</p>
       </div>
       <button class="btn primary" id="grant" type="button">Allow access</button>
     </section>
@@ -68,7 +68,7 @@
           <div class="tags" id="repo-tags" role="list" aria-labelledby="repos-label">
             <input id="repo-input" data-options="repo" type="text" spellcheck="false" autocomplete="off" placeholder="Add a repository" aria-labelledby="repos-label">
           </div>
-          <p class="help">Cards from these repositories never show up in your basket.</p>
+          <p class="help">Cards from these repositories never show up in My cards.</p>
         </div>
         <label class="field">
           <span class="label">Extra filter</span>
@@ -82,11 +82,11 @@
       <div class="panel-head">
         <span class="step">03</span>
         <h2>Statuses</h2>
-        <p>Which field, and which of its values, mean someone is holding a card. The first status also drives the number on the toolbar icon.</p>
+        <p>Which field, and which of its values, mean someone is holding a card. <code>Status</code> is the board's own Status column; an issue field name works too. The first status also drives the number on the toolbar icon.</p>
       </div>
       <label class="field">
         <span class="label">Field</span>
-        <input id="field" data-options="field" type="text" spellcheck="false" autocomplete="off" placeholder="QA Status">
+        <input id="field" data-options="field" type="text" spellcheck="false" autocomplete="off" placeholder="Status">
       </label>
       <div class="field">
         <span class="label" id="statuses-label">Statuses</span>

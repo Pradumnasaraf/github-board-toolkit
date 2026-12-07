@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "QA GitHub Toolkit",
-  "short_name": "QA Toolkit",
+  "name": "GitHub Board Toolkit",
+  "short_name": "Board Toolkit",
   "version": "1.1.1",
-  "description": "QA helpers for GitHub Projects: who set each card's status, and the cards you hold one click away.",
+  "description": "Makes GitHub project boards easier to read: who holds each card, colours for important cards, and your cards one click away.",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
@@ -31,7 +31,7 @@
     }
   ],
   "action": {
-    "default_title": "QA GitHub Toolkit",
+    "default_title": "GitHub Board Toolkit",
     "default_popup": "src/popup/popup.html",
     "default_icon": {
       "16": "assets/icons/icon-16.png",

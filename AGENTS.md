@@ -4,14 +4,14 @@ Guidance for coding agents (Claude Code, Copilot, Cursor and others) working in 
 
 ## What this is
 
-A Manifest V3 browser extension for QA on GitHub Projects. Plain HTML, CSS and JavaScript, no build step, no runtime dependencies. Node is only used for linting, tests and packaging.
+A Manifest V3 browser extension that makes GitHub project boards easier to read: who holds each card, colours for important cards, and your own cards in the toolbar. Plain HTML, CSS and JavaScript, no build step, no runtime dependencies. Node is only used for linting, tests and packaging.
 
 | Path | Role |
 |---|---|
 | `manifest.json` | The only manifest. `scripts/build.mjs` generates the Firefox one. |
-| `src/background/service-worker.js` | Every GitHub GraphQL call, caching, the basket, the toolbar number. |
-| `src/content/board-badges.{js,css}` | Owner badges, Customer/P0 highlights, copy buttons on board cards. |
-| `src/popup/` | The basket popup. |
+| `src/background/service-worker.js` | Every GitHub GraphQL call, caching, My cards, the toolbar number. |
+| `src/content/board-badges.{js,css}` | Owner badges, Customer/P0 and rule colours, copy buttons on board cards. |
+| `src/popup/` | The My cards popup. |
 | `src/options/` | The settings page. |
 | `src/shared/defaults.js` | All default settings. Loaded by every part. |
 | `src/shared/theme.css` | Colours, fonts, light and dark tokens. |
@@ -51,7 +51,7 @@ npm run build    # dist/chrome, dist/firefox and the zips
 
 ## This repository is public
 
-- Never commit organization-specific data: private repository names, teammates' GitHub logins, customer names, or real board screenshots. The one exception is the defaults in `src/shared/defaults.js`: the board (`kestra-io/15`) and the customer label (`kind/customer-request`) are set on purpose so the team needs no setup. Anyone can change them in the settings.
+- Never commit organization-specific data: private repository names, teammates' GitHub logins, customer names, board numbers or real board screenshots. Defaults stay generic and empty; each user sets their board in the settings.
 - Tests and docs use made-up data (`acme-labs`, Sam, Alex, Globex, Initech, Umbrella).
 - New README screenshots come from `docs/screenshots/board-replica.html` or from the popup and settings pages with stubbed sample data, never from a real board.
 

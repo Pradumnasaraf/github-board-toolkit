@@ -65,7 +65,7 @@ function render(data) {
   }
   if (data.error) {
     $("who").textContent = "Something went wrong";
-    return state("error", "Could not load your basket", data.error, { label: "Try again", run: () => load(true) });
+    return state("error", "Could not load your cards", data.error, { label: "Try again", run: () => load(true) });
   }
 
   $("who").textContent = `@${data.login} · ${data.project}`;
@@ -91,7 +91,7 @@ function render(data) {
   });
 
   const total = data.groups.reduce((n, g) => n + g.items.length, 0);
-  if (!total) return state("empty", "Your basket is empty", "Nothing on the board is held by you right now.");
+  if (!total) return state("empty", "No cards right now", "Nothing on the board is held by you right now.");
 
   const frag = document.createDocumentFragment();
   const tpl = $("row-tpl");

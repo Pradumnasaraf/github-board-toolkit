@@ -1,6 +1,6 @@
 # Privacy
 
-QA GitHub Toolkit runs in your browser and talks only to GitHub.
+GitHub Board Toolkit runs in your browser and talks only to GitHub.
 
 ## What it stores, and where
 
@@ -8,7 +8,7 @@ QA GitHub Toolkit runs in your browser and talks only to GitHub.
 |---|---|---|
 | Your GitHub token | `chrome.storage.local`, this browser only | To call the GitHub API. |
 | Settings (board, statuses, hidden repositories, names and colours, card colours and rules) | `chrome.storage.local` | To know what to show. |
-| Last basket result | `chrome.storage.session`, cleared when the browser closes | So the popup opens instantly. |
+| Last My cards result | `chrome.storage.session`, cleared when the browser closes | So the popup opens instantly. |
 | Who set each card, per issue | Memory, about 2 minutes | To avoid asking GitHub twice. |
 
 ## What it sends
@@ -24,7 +24,7 @@ The copy button writes an issue link to your clipboard only when you click it. T
 
 | Permission | Why |
 |---|---|
-| `storage` | Keep the token, the settings and the basket snapshot. |
+| `storage` | Keep the token, the settings and the last My cards result. |
 | `alarms` | Refresh the toolbar count every 5 minutes. |
 | `https://api.github.com/*` | Read issue history and project items. |
 | Content script on `github.com/orgs/*/projects/*` and `github.com/users/*/projects/*` | Draw the badges on project pages, nowhere else. |
