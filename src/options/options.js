@@ -233,50 +233,167 @@ function serializeRules() {
 $("add-rule").addEventListener("click", () => addRuleRow().querySelector(".r-match").focus());
 
 // --- Dropdowns: names and values the board uses, so they are picked instead of typed ----------------
+// Any input with data-options="<kind>" gets a dropdown. One list element is reused for all of them.
 
 let board = null; // { labels, fields: { name: [values] }, repos, logins }
-let boardLoading = null;
+let boardState = "idle"; // idle | loading | ready | empty | error
+let boardError = "";
 
-function fillList(id, values) {
-  $(id).replaceChildren(...values.map((v) => {
-    const o = document.createElement("option");
-    o.value = v;
-    return o;
-  }));
+function loadBoard() {
+  if (boardState === "loading" || boardState === "ready") return;
+  boardState = "loading";
+  api.runtime.sendMessage({ type: "suggestions" }).catch(() => null).then((res) => {
+    board = res || null;
+    boardError = res?.error || "";
+    boardState = res?.error ? "error" : res && (res.labels?.length || Object.keys(res.fields || {}).length) ? "ready" : "empty";
+    if (openBox) render();
+  });
 }
 
-// Values of a field by name, ignoring case; the status and priority lists follow their field name boxes.
 const valuesOf = (name) => {
   const key = Object.keys(board?.fields || {}).find((k) => k.toLowerCase() === String(name).trim().toLowerCase());
   return key ? board.fields[key] : [];
 };
 
-function fillLists() {
-  if (!board) return;
-  fillList("field-options", Object.keys(board.fields).sort());
-  fillList("status-options", valuesOf(ui.field.value || DEFAULTS.field));
-  fillList("priority-options", valuesOf(ui.priorityField.value));
-  fillList("label-options", board.labels);
-  fillList("repo-options", board.repos.map((r) => shortRepo(r, ui.org.value.trim())));
-  fillList("login-options", board.logins);
-  fillList("rule-options", [...Object.entries(board.fields).flatMap(([f, vals]) => vals.map((v) => `${f} = ${v}`)), ...board.labels]);
+const OPTIONS = {
+  field: () => Object.keys(board.fields).sort(),
+  status: () => valuesOf(ui.field.value || DEFAULTS.field),
+  priority: () => valuesOf(ui.priorityField.value),
+  label: () => board.labels,
+  repo: () => board.repos.map((r) => shortRepo(r, ui.org.value.trim())),
+  login: () => board.logins,
+  rule: () => [...Object.entries(board.fields).flatMap(([f, vals]) => vals.map((v) => `${f} = ${v}`)), ...board.labels],
+};
+
+const list = $("suggest");
+let openBox = null; // the input the dropdown belongs to
+let active = -1;
+let shown = [];
+
+function place() {
+  const r = openBox.getBoundingClientRect();
+  list.style.left = `${r.left + window.scrollX}px`;
+  list.style.top = `${r.bottom + window.scrollY + 4}px`;
+  list.style.width = `${Math.max(r.width, 220)}px`;
 }
 
-// Loaded the first time any box with a dropdown gets focus. An empty answer (no token or board yet) is asked again later.
-function loadBoard() {
-  if (board || boardLoading) return;
-  boardLoading = api.runtime.sendMessage({ type: "suggestions" }).catch(() => null).then((res) => {
-    boardLoading = null;
-    if (!res || (!res.labels?.length && !Object.keys(res.fields || {}).length)) return;
-    board = res;
-    fillLists();
-  });
+function note(text) {
+  const li = document.createElement("li");
+  li.className = "suggest-note";
+  li.textContent = text;
+  return li;
 }
 
-document.addEventListener("focusin", (e) => { if (e.target.matches?.("input[list]")) loadBoard(); });
-for (const el of [ui.field, ui.priorityField, ui.org]) el.addEventListener("input", fillLists);
+function render() {
+  if (!openBox) return;
+  const kind = openBox.dataset.options;
+  list.replaceChildren();
+  shown = [];
+  if (boardState === "loading" || boardState === "idle") list.append(note("Loading from your board…"));
+  else if (boardState === "error") list.append(note(`Could not load choices: ${boardError}`));
+  else if (boardState === "empty") list.append(note("Connect GitHub and save your board to get choices."));
+  else {
+    // Chips already in a status or repository box are not offered again.
+    const taken = new Set([...(openBox.closest(".tags")?.querySelectorAll(".tag > span:first-child") || [])].map((t) => t.textContent.toLowerCase()));
+    const all = (OPTIONS[kind]?.() || []).filter((v) => !taken.has(v.toLowerCase()));
+    const q = openBox.value.trim().toLowerCase();
+    // A box that already holds an exact choice shows the full list, so it is easy to switch.
+    shown = all.some((v) => v.toLowerCase() === q) ? all : all.filter((v) => v.toLowerCase().includes(q));
+    shown = shown.slice(0, 200);
+    if (!shown.length) list.append(note(all.length ? "No match. You can still type your own." : "Nothing on your board yet."));
+    shown.forEach((v, i) => {
+      const li = document.createElement("li");
+      li.id = `suggest-${i}`;
+      li.className = "suggest-item";
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", String(i === active));
+      li.textContent = v;
+      li.addEventListener("mousedown", (e) => {
+        e.preventDefault(); // keep focus in the box
+        pick(v);
+      });
+      list.append(li);
+    });
+  }
+  if (active >= shown.length) active = shown.length - 1;
+  openBox.setAttribute("aria-activedescendant", active >= 0 ? `suggest-${active}` : "");
+  list.querySelector(`#suggest-${active}`)?.scrollIntoView({ block: "nearest" });
+  place();
+  list.hidden = false;
+}
+
+function show(input) {
+  openBox = input;
+  active = -1;
+  input.setAttribute("aria-expanded", "true");
+  loadBoard();
+  render();
+}
+
+function hide() {
+  if (!openBox) return;
+  openBox.setAttribute("aria-expanded", "false");
+  openBox.removeAttribute("aria-activedescendant");
+  openBox = null;
+  list.hidden = true;
+}
+
+// Fills the box and tells its listeners. Status and repository boxes turn the value into a chip right away.
+function pick(value) {
+  const input = openBox;
+  hide();
+  input.value = value;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  if (input.closest(".tags")) input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+}
+
+function prepare(input) {
+  if (input.dataset.combo) return;
+  input.dataset.combo = "1";
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-controls", "suggest");
+  input.setAttribute("aria-expanded", "false");
+}
+
+document.addEventListener("focusin", (e) => {
+  const input = e.target.closest?.("input[data-options]");
+  if (!input) return;
+  prepare(input);
+  show(input);
+});
+document.addEventListener("focusout", (e) => { if (e.target === openBox) hide(); });
+document.addEventListener("click", (e) => { if (e.target.matches?.("input[data-options]") && !openBox) show(e.target); });
+document.addEventListener("input", (e) => {
+  if (e.target !== openBox) return;
+  active = -1;
+  render();
+});
+// Capture phase, so arrow keys and Enter reach the dropdown before the box's own handlers.
+document.addEventListener("keydown", (e) => {
+  if (!e.isTrusted || !e.target.matches?.("input[data-options]")) return;
+  if (!openBox) {
+    if (e.key === "ArrowDown") show(e.target);
+    return;
+  }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (shown.length) active = (active + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length;
+    render();
+  } else if (e.key === "Enter" && active >= 0) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    pick(shown[active]);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    hide();
+  } else if (e.key === "Tab") {
+    hide();
+  }
+}, true);
+window.addEventListener("resize", () => openBox && place());
 api.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && (changes.token || changes.project)) board = null;
+  if (area === "local" && (changes.token || changes.project)) boardState = "idle";
 });
 
 // --- Load, save, reset ----------------------------------------------------------------------------
@@ -386,5 +503,8 @@ $("grant").addEventListener("click", async () => {
 // --- Start ----------------------------------------------------------------------------------------
 
 $("version").textContent = `v${api.runtime.getManifest().version}`;
-api.storage.local.get(KEYS).then(fill);
+api.storage.local.get(KEYS).then((s) => {
+  fill(s);
+  if (s.token) loadBoard(); // start early so the dropdowns are ready by the first click
+});
 checkSiteAccess();

@@ -64,7 +64,7 @@
       <div class="field">
         <span class="label" id="repos-label">Hide these repositories</span>
         <div class="tags" id="repo-tags" role="list" aria-labelledby="repos-label">
-          <input id="repo-input" list="repo-options" type="text" spellcheck="false" autocomplete="off" placeholder="Add a repository" aria-labelledby="repos-label">
+          <input id="repo-input" data-options="repo" type="text" spellcheck="false" autocomplete="off" placeholder="Add a repository" aria-labelledby="repos-label">
         </div>
         <p class="help">Cards from these repositories never show up in your basket.</p>
       </div>
@@ -85,13 +85,13 @@
         <p>Which statuses mean someone is holding a card. The first one also drives the number on the toolbar icon.</p>
       </div>
       <div class="tags" id="status-tags" role="list" aria-label="Statuses">
-        <input id="status-input" list="status-options" type="text" spellcheck="false" autocomplete="off" placeholder="Add a status" aria-label="Add a status">
+        <input id="status-input" data-options="status" type="text" spellcheck="false" autocomplete="off" placeholder="Add a status" aria-label="Add a status">
       </div>
       <details class="advanced">
         <summary>Advanced</summary>
         <label class="field">
           <span class="label">Status field name</span>
-          <input id="field" list="field-options" type="text" spellcheck="false" autocomplete="off" placeholder="QA Status">
+          <input id="field" data-options="field" type="text" spellcheck="false" autocomplete="off" placeholder="QA Status">
         </label>
       </details>
     </section>
@@ -108,7 +108,7 @@
       <template id="person-tpl">
         <div class="person" role="listitem">
           <label class="swatch" title="Pick a colour"><input type="color" class="p-color" aria-label="Colour"><span></span></label>
-          <input type="text" class="p-login" list="login-options" spellcheck="false" autocomplete="off" placeholder="octocat" aria-label="GitHub login">
+          <input type="text" class="p-login" data-options="login" spellcheck="false" autocomplete="off" placeholder="octocat" aria-label="GitHub login">
           <input type="text" class="p-name" spellcheck="false" autocomplete="off" placeholder="Name" aria-label="Shown as">
           <span class="chip-preview" aria-hidden="true"></span>
           <button class="icon-x" type="button" aria-label="Remove person">×</button>
@@ -142,7 +142,7 @@
       <template id="rule-tpl">
         <div class="person rule" role="listitem">
           <label class="swatch" title="Pick a colour"><input type="color" class="r-color" aria-label="Colour"><span></span></label>
-          <input type="text" class="r-match" list="rule-options" spellcheck="false" autocomplete="off" placeholder="Pick or type" aria-label="Label, or Field = value">
+          <input type="text" class="r-match" data-options="rule" spellcheck="false" autocomplete="off" placeholder="Pick or type" aria-label="Label, or Field = value">
           <input type="text" class="r-text" spellcheck="false" autocomplete="off" placeholder="Same as the match" aria-label="Tag text">
           <span class="chip-preview" aria-hidden="true"></span>
           <button class="icon-x" type="button" aria-label="Remove highlight">×</button>
@@ -153,33 +153,27 @@
         <div class="pair">
           <label class="field">
             <span class="label">Customer field name</span>
-            <input id="customer-field" list="field-options" type="text" spellcheck="false" autocomplete="off" placeholder="Customer">
+            <input id="customer-field" data-options="field" type="text" spellcheck="false" autocomplete="off" placeholder="Customer">
           </label>
           <label class="field">
             <span class="label">Also count this label <span class="optional">optional</span></span>
-            <input id="customer-label" list="label-options" type="text" spellcheck="false" autocomplete="off" placeholder="kind/customer-request">
+            <input id="customer-label" data-options="label" type="text" spellcheck="false" autocomplete="off" placeholder="kind/customer-request">
           </label>
           <label class="field">
             <span class="label">Priority field name</span>
-            <input id="priority-field" list="field-options" type="text" spellcheck="false" autocomplete="off" placeholder="Priority">
+            <input id="priority-field" data-options="field" type="text" spellcheck="false" autocomplete="off" placeholder="Priority">
           </label>
           <label class="field">
             <span class="label">Highlight priorities starting with</span>
-            <input id="critical-priority" list="priority-options" type="text" spellcheck="false" autocomplete="off" placeholder="P0">
+            <input id="critical-priority" data-options="priority" type="text" spellcheck="false" autocomplete="off" placeholder="P0">
           </label>
         </div>
       </details>
     </section>
   </main>
 
-  <!-- Dropdowns for the inputs above, filled from the board by options.js. -->
-  <datalist id="field-options"></datalist>
-  <datalist id="status-options"></datalist>
-  <datalist id="priority-options"></datalist>
-  <datalist id="label-options"></datalist>
-  <datalist id="repo-options"></datalist>
-  <datalist id="login-options"></datalist>
-  <datalist id="rule-options"></datalist>
+  <!-- One dropdown, moved under whichever box has focus. Filled by options.js. -->
+  <ul id="suggest" class="suggest" role="listbox" aria-label="Choices from your board" hidden></ul>
 
   <footer class="savebar">
     <p id="save-result" role="status"></p>
