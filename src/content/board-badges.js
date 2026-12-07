@@ -71,7 +71,7 @@ function ownerBadge(info, cls, who, color) {
   return b;
 }
 
-// Hides GitHub's own chip for a field value we already show (the Customer and critical Priority fields),
+// Hides GitHub's own chip for a field value a tag already shows (for example "Customer · Globex"),
 // only on screen and only while the extension runs, so the board stays the backup.
 // The chip is the outermost element whose whole text is exactly that value.
 function hideFieldChip(card, value) {
@@ -161,8 +161,8 @@ function ensureCopyButton(anchor, url) {
   anchor.insertAdjacentElement("afterend", copyButton(url, anchor.textContent.trim()));
 }
 
-// One line per card under its top row: the owner badge, then the critical, customer and your own tags.
-// The card itself gets one coloured border: critical first, then customer, then your first matching rule.
+// One line per card under its top row: the owner badge, then a tag per matching card colour rule.
+// The card itself gets one coloured border: the first matching rule's colour.
 function render(card, anchor, link, info, statuses, names, features = {}) {
   if (features.copy === false) card.querySelectorAll(".qgt-copy").forEach((b) => b.remove());
   else if (link && anchor !== link) ensureCopyButton(anchor, link.href.split(/[?#]/)[0]);
@@ -170,33 +170,23 @@ function render(card, anchor, link, info, statuses, names, features = {}) {
   const cls = idx === 0 ? "qgt-primary" : idx > 0 ? "qgt-secondary" : "";
   const who = cls ? names[info.login.toLowerCase()]?.name || info.name || info.login : "";
   const color = cls ? personColor(info.login, names) : "";
-  const customer = info?.customer || null;
-  const critical = info?.critical || null;
-  const tags = Array.isArray(info?.tags) ? info.tags : [];
-  const ruleBorder = !critical && !customer && tags.length ? tags[0].color : "";
+  const tags = (Array.isArray(info?.tags) ? info.tags : []).filter((t) => /^#[0-9a-fA-F]{6}$/.test(t?.color) && t.text);
+  const border = tags[0]?.color || "";
   // GitHub re-renders cards, which can drop our classes or nodes, so both are re-checked every scan.
-  card.classList.toggle("qgt-hl-critical", Boolean(critical));
-  card.classList.toggle("qgt-hl-customer", Boolean(customer) && !critical);
-  card.classList.toggle("qgt-hl-rule", Boolean(ruleBorder));
-  if (ruleBorder) card.style.setProperty("--qgt-rule", ruleBorder);
+  card.classList.toggle("qgt-hl-rule", Boolean(border));
+  if (border) card.style.setProperty("--qgt-rule", border);
   else card.style.removeProperty("--qgt-rule");
-  const showsSomething = Boolean(cls || customer || critical || tags.length);
-  const sig = JSON.stringify([cls, who, color, customer, critical, tags]);
-  if (card.dataset.qgtSig === sig && (!showsSomething || card.querySelector(".qgt-line, .qgt-badge, .qgt-tag"))) {
-    if (typeof customer === "string") hideFieldChip(card, customer);
-    if (critical) hideFieldChip(card, critical);
-    return;
-  }
+  const hideChips = () => tags.forEach((t) => t.value && hideFieldChip(card, t.value));
+  const showsSomething = Boolean(cls || tags.length);
+  const sig = JSON.stringify([cls, who, color, tags]);
+  if (card.dataset.qgtSig === sig && (!showsSomething || card.querySelector(".qgt-line, .qgt-badge, .qgt-tag"))) return hideChips();
   card.dataset.qgtSig = sig;
   card.querySelectorAll(".qgt-line, .qgt-badge, .qgt-tag").forEach((n) => n.remove());
   card.querySelectorAll(".qgt-hidden").forEach((n) => n.classList.remove("qgt-hidden"));
-  if (typeof customer === "string") hideFieldChip(card, customer);
-  if (critical) hideFieldChip(card, critical);
+  hideChips();
 
   const parts = [];
   if (cls) parts.push(ownerBadge(info, cls, who, color));
-  if (critical) parts.push(tag("qgt-tag-critical", critical.split(":")[0].trim(), critical));
-  if (customer) parts.push(tag("qgt-tag-customer", customer === true ? "Customer" : `Customer · ${customer}`, customer === true ? "Customer issue" : `Customer: ${customer}`));
   for (const t of tags) {
     const el = tag("qgt-tag-rule", t.text, t.text);
     el.style.setProperty("--qgt-rule-tag", t.color);
@@ -230,10 +220,6 @@ async function scan() {
   }
   if (resp?.error === "no-token") return notice("no GitHub token yet. Click here to add one.");
   notice(resp?.error || null);
-  if (resp?.colors) {
-    document.documentElement.style.setProperty("--qgt-customer", resp.colors.customer);
-    document.documentElement.style.setProperty("--qgt-critical", resp.colors.critical);
-  }
   for (const f of found) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {}, resp?.features || {});
 }
 

@@ -3,14 +3,7 @@ import { describe, test } from "node:test";
 import { event, issue, loadServiceWorker } from "./helpers/sandbox.mjs";
 
 const { context } = loadServiceWorker();
-const settings = (over = {}) => ({
-  field: "QA Status",
-  customerField: "Customer",
-  customerLabel: "",
-  priorityField: "Priority",
-  criticalPriority: "P0",
-  ...over,
-});
+const settings = (over = {}) => ({ field: "QA Status", rules: [], ...over });
 const summarize = (i, s = settings()) => JSON.parse(JSON.stringify(context.summarize(i, s)));
 
 describe("who set the status", () => {
@@ -22,7 +15,7 @@ describe("who set the status", () => {
         event("Stage", "Done", "carol", "2026-12-03T10:00:00Z"),
       ],
     });
-    assert.deepEqual(summarize(i), { status: "In progress", login: "bob", name: null, at: "2026-12-02T10:00:00Z", customer: null, critical: null, tags: [] });
+    assert.deepEqual(summarize(i), { status: "In progress", login: "bob", name: null, at: "2026-12-02T10:00:00Z", tags: [] });
   });
 
   test("a first value set through IssueFieldAddedEvent counts", () => {
@@ -75,58 +68,63 @@ describe("who set the status: name", () => {
   });
 });
 
-describe("customer highlight", () => {
-  test("the Customer field gives the customer name", () => {
-    assert.equal(summarize(issue({ fields: { Customer: { text: "Globex" } } })).customer, "Globex");
+describe("card colour rules", () => {
+  const tagsOf = (i, list) => summarize(i, settings({ rules: context.parseRules(list) })).tags;
+  const customer = { target: "Customer", op: "any", text: "Customer", color: "#f97316" };
+  const p0 = { target: "Priority", op: "starts", value: "P0", text: "P0", color: "#dc2626" };
+
+  test("has any value adds the card's own value to the tag", () => {
+    assert.deepEqual(tagsOf(issue({ fields: { Customer: { text: "Globex" } } }), [customer]), [{ text: "Customer · Globex", color: "#f97316", value: "Globex" }]);
   });
 
-  test("an empty Customer field is not a customer issue", () => {
-    assert.equal(summarize(issue({ fields: { Customer: { text: "   " } } })).customer, null);
+  test("has any value skips an empty field", () => {
+    assert.deepEqual(tagsOf(issue({ fields: { Customer: { text: "   " } } }), [customer]), []);
+    assert.deepEqual(tagsOf(issue(), [customer]), []);
   });
 
-  test("the label is ignored while no label is configured", () => {
-    assert.equal(summarize(issue({ labels: ["kind/customer-request"] })).customer, null);
+  test("starts with matches the start of the value, case-insensitively", () => {
+    assert.equal(tagsOf(issue({ fields: { Priority: "p0 - urgent" } }), [p0]).length, 1);
+    assert.equal(tagsOf(issue({ fields: { Priority: "P1: Must Have" } }), [p0]).length, 0);
+    assert.equal(tagsOf(issue(), [p0]).length, 0);
   });
 
-  test("a configured label marks the issue when the field is empty", () => {
-    const s = settings({ customerLabel: "kind/customer-request" });
-    assert.equal(summarize(issue({ labels: ["Kind/Customer-Request"] }), s).customer, true);
+  test("the first matching rule comes first, so it colours the border", () => {
+    const i = issue({ fields: { Priority: "P0: Critical", Customer: { text: "Initech" } } });
+    assert.deepEqual(tagsOf(i, [p0, customer]).map((t) => t.color), ["#dc2626", "#f97316"]);
+    assert.deepEqual(tagsOf(i, [customer, p0]).map((t) => t.color), ["#f97316", "#dc2626"]);
   });
 
-  test("the field name wins over the label", () => {
-    const s = settings({ customerLabel: "kind/customer-request" });
-    const i = issue({ fields: { Customer: { text: "Initech" } }, labels: ["kind/customer-request"] });
-    assert.equal(summarize(i, s).customer, "Initech");
+  test("a Customer field and a customer label with the same tag and colour show once", () => {
+    const label = { target: "Label", op: "is", value: "kind/customer-request", text: "Customer", color: "#f97316" };
+    const both = issue({ fields: { Customer: { text: "Initech" } }, labels: ["kind/customer-request"] });
+    assert.deepEqual(tagsOf(both, [customer, label]).map((t) => t.text), ["Customer · Initech"]);
+    assert.deepEqual(tagsOf(issue({ labels: ["Kind/Customer-Request"] }), [customer, label]).map((t) => t.text), ["Customer"]);
   });
 
-  test("clearing the field name turns the highlight off", () => {
-    assert.equal(summarize(issue({ fields: { Customer: { text: "Initech" } } }), settings({ customerField: "" })).customer, null);
+  test("a value is only attached for the chip it stands for", () => {
+    const not = { target: "Priority", op: "not", value: "P2", color: "#14b8a6" };
+    assert.deepEqual(tagsOf(issue({ fields: { Priority: "P1" } }), [not]), [{ text: "Not P2", color: "#14b8a6" }]);
   });
 });
 
-describe("critical highlight", () => {
-  test("P0 matches by prefix", () => {
-    assert.equal(summarize(issue({ fields: { Priority: "P0: Critical" } })).critical, "P0: Critical");
+describe("old Customer and P0 settings", () => {
+  const legacy = (s) => JSON.parse(JSON.stringify(context.qgtLegacyRules(s)));
+
+  test("a fresh install gets no rules", () => {
+    assert.deepEqual(legacy({}), []);
   });
 
-  test("P1 is not critical", () => {
-    assert.equal(summarize(issue({ fields: { Priority: "P1: Must Have" } })).critical, null);
+  test("saved settings become P0, Customer field and customer label rules, in the old order", () => {
+    const rules = legacy({ customerOn: true, criticalOn: true, customerLabel: "kind/customer-request", customerColor: "#7c3aed" });
+    assert.deepEqual(rules.map((r) => [r.target, r.op, r.value, r.text, r.color]), [
+      ["Priority", "starts", "P0", "P0", "#dc2626"],
+      ["Customer", "any", "", "Customer", "#7c3aed"],
+      ["Label", "is", "kind/customer-request", "Customer", "#7c3aed"],
+    ]);
   });
 
-  test("the prefix matches case-insensitively", () => {
-    assert.equal(summarize(issue({ fields: { Priority: "p0 - urgent" } })).critical, "p0 - urgent");
-  });
-
-  test("another configured value works, for example P1", () => {
-    assert.equal(summarize(issue({ fields: { Priority: "P1: Must Have" } }), settings({ criticalPriority: "P1" })).critical, "P1: Must Have");
-  });
-
-  test("an empty value turns the highlight off", () => {
-    assert.equal(summarize(issue({ fields: { Priority: "P0: Critical" } }), settings({ criticalPriority: "" })).critical, null);
-  });
-
-  test("no priority field on the issue is not critical", () => {
-    assert.equal(summarize(issue()).critical, null);
+  test("a switched-off or emptied colour does not come back", () => {
+    assert.deepEqual(legacy({ customerOn: false, criticalPriority: "" }), []);
   });
 });
 
@@ -143,7 +141,7 @@ describe("your own highlights", () => {
 
   test("a field matches its whole value, case-insensitively", () => {
     const list = [{ target: "Decisions", op: "is", value: "Approved", color: "#eab308" }];
-    assert.deepEqual(tagsOf(issue({ fields: { decisions: "approved" } }), list), [{ text: "Approved", color: "#eab308" }]);
+    assert.deepEqual(tagsOf(issue({ fields: { decisions: "approved" } }), list), [{ text: "Approved", color: "#eab308", value: "approved" }]);
     assert.deepEqual(tagsOf(issue({ fields: { Decisions: "Approved later" } }), list), []);
   });
 
@@ -169,15 +167,14 @@ describe("your own highlights", () => {
     assert.deepEqual(tags.map((x) => x.text), ["Security", "2.2"]);
   });
 
-  test("an empty tag text falls back to the value, or Not value", () => {
-    const list = JSON.parse(JSON.stringify(rules([{ target: "Release", value: "2.2" }, { target: "Release", op: "not", value: "2.1" }])));
-    assert.equal(list[0].text, "2.2");
-    assert.equal(list[1].text, "Not 2.1");
+  test("an empty tag text falls back to the value, Not value, or the field name", () => {
+    const list = JSON.parse(JSON.stringify(rules([{ target: "Release", value: "2.2" }, { target: "Release", op: "not", value: "2.1" }, { target: "Customer", op: "any" }])));
+    assert.deepEqual(list.map((r) => r.text), ["2.2", "Not 2.1", "Customer"]);
   });
 
   test("rules saved as one match string still work", () => {
     const list = JSON.parse(JSON.stringify(rules([{ match: "kind/highlight" }, { match: "Priority = P1: Must Have", text: "P1" }])));
-    assert.deepEqual(list.map((r) => [r.target, r.field, r.value, r.not]), [["label", "", "kind/highlight", false], ["field", "Priority", "P1: Must Have", false]]);
+    assert.deepEqual(list.map((r) => [r.target, r.field, r.value, r.op]), [["label", "", "kind/highlight", "is"], ["field", "Priority", "P1: Must Have", "is"]]);
   });
 
   test("unfinished rows are dropped, an unknown op means is, a bad colour gets the default", () => {
@@ -187,7 +184,7 @@ describe("your own highlights", () => {
       { target: "Release", op: "maybe", value: "2.2", color: "red" },
     ])));
     assert.equal(list.length, 1);
-    assert.equal(list[0].not, false);
+    assert.equal(list[0].op, "is");
     assert.equal(list[0].color, "#0ea5e9");
   });
 

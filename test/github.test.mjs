@@ -151,13 +151,13 @@ describe("basket", () => {
   });
 
   test("keeps only cards set by the signed-in user, grouped by status, longest held first", async () => {
-    const { send, browser } = loadServiceWorker({ storage: { field: "QA Status", statuses: "In progress, Waiting for clarification", token: "t", project: "acme/7" }, fetch: gh().fetch });
+    const { send, browser } = loadServiceWorker({ storage: { field: "QA Status", statuses: "In progress, Waiting for clarification", token: "t", project: "acme/7", highlights: [{ target: "Customer", op: "any", text: "Customer", color: "#f97316" }] }, fetch: gh().fetch });
     const res = JSON.parse(JSON.stringify(await send({ type: "basket", force: true })));
     assert.equal(res.login, "me");
     assert.deepEqual(res.groups.map((g) => g.status), ["In progress", "Waiting for clarification"]);
     assert.deepEqual(res.groups[0].items.map((i) => i.number), [1, 3]);
     assert.deepEqual(res.groups[1].items.map((i) => i.number), [4]);
-    assert.equal(res.groups[0].items[0].customer, "Globex");
+    assert.deepEqual(res.groups[0].items[0].tags, [{ text: "Customer · Globex", color: "#f97316", value: "Globex" }]);
     assert.equal(browser.badge.text, "2");
   });
 });

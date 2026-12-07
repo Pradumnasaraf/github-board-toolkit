@@ -14,7 +14,7 @@ const ALARM_MINUTES = 5;
 
 // Defaults live in src/shared/defaults.js. Firefox loads it through the manifest's scripts list.
 if (typeof importScripts === "function") importScripts("../shared/defaults.js");
-/* global QGT_DEFAULTS */
+/* global QGT_DEFAULTS, QGT_LEGACY_KEYS, qgtLegacyRules */
 const DEFAULTS = QGT_DEFAULTS;
 
 // In-memory caches. A service worker can be stopped at any time, which only costs a refetch.
@@ -36,9 +36,10 @@ function parseNames(raw) {
   return out;
 }
 
-// Custom highlight rules from the settings: { target, op, value, text, color }.
-// target is "Label" or a field name; op "not" turns the match around. Rules saved before the
-// three-part form kept one "match" string (a label, or "Field = value"), which still works.
+// Card colour rules from the settings: { target, op, value, text, color }.
+// target is "Label" or a field name. op: "is", "not", "starts" (starts with), "any" (has any value).
+// Rules saved before the three-part form kept one "match" string (a label, or "Field = value").
+const RULE_OPS = ["is", "not", "starts", "any"];
 function parseRules(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
@@ -50,12 +51,13 @@ function parseRules(raw) {
       const m = String(r.match).trim().match(/^(.+?)\s*=\s*(.+)$/);
       [target, value] = m ? [m[1].trim(), m[2].trim()] : ["Label", String(r.match).trim()];
     }
-    if (!target || !value) continue;
-    const not = r.op === "not";
+    const op = RULE_OPS.includes(r.op) ? r.op : "is";
+    if (!target || (op !== "any" && !value)) continue;
     const color = /^#[0-9a-fA-F]{6}$/.test(r.color) ? r.color : "#0ea5e9";
-    const text = (typeof r.text === "string" ? r.text.trim() : "") || (not ? `Not ${value}` : value);
     const isLabel = target.toLowerCase() === "label";
-    out.push({ target: isLabel ? "label" : "field", field: isLabel ? "" : target, value, not, text, color });
+    const fallback = op === "any" ? (isLabel ? "Labelled" : target) : op === "not" ? `Not ${value}` : value;
+    const text = (typeof r.text === "string" ? r.text.trim() : "") || fallback;
+    out.push({ target: isLabel ? "label" : "field", field: isLabel ? "" : target, op, value: op === "any" ? "" : value, text, color });
   }
   return out;
 }
@@ -70,11 +72,8 @@ function basketFilter(s) {
 }
 
 async function getSettings() {
-  const s = await api.storage.local.get(["token", "field", "statuses", "project", "basketFilter", "hiddenRepos", "basketExtra", "names", "customerField", "customerLabel", "priorityField", "criticalPriority", "customerColor", "criticalColor", "customerOn", "criticalOn", "highlights", "badgesOn", "coloursOn", "copyOn"]);
+  const s = await api.storage.local.get(["token", "field", "statuses", "project", "basketFilter", "hiddenRepos", "basketExtra", "names", "highlights", "badgesOn", "coloursOn", "copyOn", ...QGT_LEGACY_KEYS]);
   const [owner, number] = String(s.project || DEFAULTS.project).split("/");
-  // Card colours off works like every colour switched off, on the board and in My cards.
-  const colours = s.coloursOn ?? DEFAULTS.coloursOn;
-  const on = (key) => colours && (s[key] ?? DEFAULTS[key]);
   return {
     token: (s.token || "").trim(),
     field: (s.field || DEFAULTS.field).trim(),
@@ -83,13 +82,9 @@ async function getSettings() {
     number: parseInt(number, 10),
     basketFilter: basketFilter(s),
     names: parseNames(s.names ?? DEFAULTS.names),
-    // A switched-off colour behaves exactly like an empty field name.
-    customerField: on("customerOn") ? (s.customerField ?? DEFAULTS.customerField).trim() : "",
-    customerLabel: on("customerOn") ? (s.customerLabel ?? DEFAULTS.customerLabel).trim() : "",
-    priorityField: on("criticalOn") ? (s.priorityField ?? DEFAULTS.priorityField).trim() : "",
-    criticalPriority: on("criticalOn") ? (s.criticalPriority ?? DEFAULTS.criticalPriority).trim() : "",
-    colors: { customer: s.customerColor || DEFAULTS.customerColor, critical: s.criticalColor || DEFAULTS.criticalColor },
-    rules: colours ? parseRules(s.highlights ?? DEFAULTS.highlights) : [],
+    // Card colours off means no rules, on the board and in My cards. Old fixed Customer and P0
+    // settings come first until the settings page saves them as rules.
+    rules: (s.coloursOn ?? DEFAULTS.coloursOn) ? parseRules([...qgtLegacyRules(s), ...(Array.isArray(s.highlights) ? s.highlights : DEFAULTS.highlights)]) : [],
     features: { badges: s.badgesOn ?? DEFAULTS.badgesOn, copy: s.copyOn ?? DEFAULTS.copyOn },
   };
 }
@@ -155,8 +150,8 @@ function latestChange(nodes, settings) {
   return { status: last.newValue ?? last.value ?? last.status ?? null, login: last.actor?.login ?? "ghost", name, at: last.createdAt };
 }
 
-// Who set the status, plus the highlight flags: the customer name (or true for a label-only match),
-// the critical priority value, and a { text, color } tag for each of your own rules that matches.
+// Who set the status, plus a { text, color, value? } tag for each card colour rule that matches,
+// in the order of the settings. value is the field value a tag stands for.
 function summarize(issue, settings) {
   const values = issue?.issueFieldValues?.nodes || [];
   const fieldValue = (name) => {
@@ -164,19 +159,28 @@ function summarize(issue, settings) {
     return v ? String(v.name ?? v.value ?? "").trim() : "";
   };
   const labels = (issue?.labels?.nodes || []).map((l) => l.name.toLowerCase());
-  const customerName = settings.customerField ? fieldValue(settings.customerField) : "";
-  const customer = customerName || (settings.customerLabel && labels.includes(settings.customerLabel.toLowerCase()) ? true : null);
-  const priority = settings.priorityField ? fieldValue(settings.priorityField) : "";
-  const critical = settings.criticalPriority && priority.toLowerCase().startsWith(settings.criticalPriority.toLowerCase()) ? priority : null;
-  const tags = (settings.rules || [])
+  const tags = [];
+  for (const r of settings.rules || []) {
+    const v = r.value.toLowerCase();
+    let hit;
+    let shown = ""; // the field value a tag stands for, so the board can hide GitHub's own chip for it
+    if (r.target === "label") {
+      hit = r.op === "any" ? labels.length > 0 : r.op === "starts" ? labels.some((l) => l.startsWith(v)) : labels.includes(v);
+    } else {
+      const fv = fieldValue(r.field);
+      const low = fv.toLowerCase();
+      hit = r.op === "any" ? fv !== "" : r.op === "starts" ? fv !== "" && low.startsWith(v) : low === v;
+      if (hit && r.op !== "not") shown = fv;
+    }
     // "is not" also matches an empty field or a missing label, like GitHub's -field:value filter.
-    .filter((r) => {
-      const v = r.value.toLowerCase();
-      const hit = r.target === "label" ? labels.includes(v) : fieldValue(r.field).toLowerCase() === v;
-      return r.not ? !hit : hit;
-    })
-    .map((r) => ({ text: r.text, color: r.color }));
-  return { ...latestChange(issue?.timelineItems?.nodes, settings), customer, critical, tags };
+    if (r.op === "not") hit = !hit;
+    if (!hit) continue;
+    const text = r.op === "any" && shown ? `${r.text} · ${shown}` : r.text;
+    // Two rules with the same tag and colour (a Customer field and a customer label) show once.
+    if (tags.some((t) => t.color === r.color && t.text.split(" · ")[0] === r.text)) continue;
+    tags.push({ text, color: r.color, ...(shown ? { value: shown } : {}) });
+  }
+  return { ...latestChange(issue?.timelineItems?.nodes, settings), tags };
 }
 
 // GitHub sometimes returns an empty timeline for an issue inside a large aliased query, with no error.
@@ -236,7 +240,7 @@ async function lookup(keys) {
   const settings = await getSettings();
   if (!settings.token) return { error: "no-token" };
   try {
-    return { result: await lookupCards(keys, settings), statuses: settings.statuses, names: settings.names, colors: settings.colors, features: settings.features };
+    return { result: await lookupCards(keys, settings), statuses: settings.statuses, names: settings.names, features: settings.features };
   } catch (e) {
     return { error: String(e.message || e), result: {}, statuses: settings.statuses, names: settings.names, features: settings.features };
   }
@@ -316,10 +320,10 @@ async function buildBasket() {
     const w = who[keys[i]];
     if (!w || w.login?.toLowerCase() !== login.toLowerCase()) return;
     const g = groups.find((x) => x.status.toLowerCase() === String(w.status).toLowerCase());
-    if (g) g.items.push({ repo: it.repository.nameWithOwner, number: it.number, title: it.title, url: it.url, state: it.state, at: w.at, customer: w.customer, critical: w.critical, tags: w.tags || [] });
+    if (g) g.items.push({ repo: it.repository.nameWithOwner, number: it.number, title: it.title, url: it.url, state: it.state, at: w.at, tags: w.tags || [] });
   });
   for (const g of groups) g.items.sort((a, b) => a.at.localeCompare(b.at)); // longest held first
-  return { login, groups, project: `${settings.owner}/${settings.number}`, projectUrl: url, colors: settings.colors, updated: Date.now() };
+  return { login, groups, project: `${settings.owner}/${settings.number}`, projectUrl: url, updated: Date.now() };
 }
 
 async function setBadge(data) {

@@ -1,10 +1,8 @@
 # GitHub Board Toolkit
 
-*Started at Kestra, where two of us share one QA board and needed to see at a glance who is working on what. It works on any GitHub project board.*
-
 A browser extension that makes a GitHub project board easier to read. See who holds each card, colour the cards that matter, copy issue links in one click, and keep your own cards one click away in the toolbar.
 
-![A project board with the extension on: owner badges, Customer and P0 colours, and copy buttons](docs/screenshots/board.png)
+![A project board with the extension on: owner badges, card colours, and copy buttons](docs/screenshots/board.png)
 
 <sub>Sample board with made-up data.</sub>
 
@@ -13,8 +11,7 @@ A browser extension that makes a GitHub project board easier to read. See who ho
 ### On the board
 
 - **Who's on it.** Under each issue number, a badge in that person's colour shows who moved the card to its current status (for example In progress). It follows the board's own Status column, or an issue field such as `QA Status`. Hover it to see the exact date. Each feature on the board has its own switch in the settings.
-- **Customer and P0 colours.** Cards with the Customer field filled in (or a label you choose, such as `kind/customer-request`) get an orange border and a `Customer · Globex` tag. P0 cards get a red border and a `P0` tag. GitHub's own Customer and P0 chips are hidden while the extension runs, so nothing shows twice. Turn the extension off and they come back.
-- **Your own rules.** Add rules in the settings, like *Decisions is Approved* or *Label is not kind/internal*: pick a label or field, *is* or *is not*, and a value from dropdowns, then a tag text and a colour. Matching cards get the tag, and the colour as their border when they have no Customer or P0 border. *Is not* also matches an empty field.
+- **Card colours.** Rules you build from your board's own labels and fields give cards a coloured border and a tag, for example *Priority starts with P0* or *Decisions is Approved*. *Has any value* adds the card's value to the tag, like `Customer · Globex`. The first matching rule colours the border; every match adds its tag. A field value shown as a tag hides GitHub's own chip for it, so nothing shows twice.
 - **Copy link.** A small copy button right after `repo #123` copies the issue URL and shows a short "Copied" message. It does not open the card or start a drag.
 
 ### In the toolbar
@@ -22,7 +19,7 @@ A browser extension that makes a GitHub project board easier to read. See who ho
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/popup-dark.png"><img align="right" src="docs/screenshots/popup-light.png" alt="The My cards popup: counts per status, then your cards, longest held first" width="300"></picture>
 
 - **My cards.** Click the icon to see every card you hold, grouped by status, the ones you have held longest first.
-- **At a glance.** How long you have held each card, a red dot after 3 days, `OPEN` or `CLOSED`, and the same Customer, P0 and custom tags as the board.
+- **At a glance.** How long you have held each card, a red dot after 3 days, `OPEN` or `CLOSED`, and the same tags as the board.
 - **A number on the icon.** How many cards you have In progress, refreshed every 5 minutes.
 - **Instant.** The popup shows the last result straight away, then refreshes in place.
 
@@ -59,10 +56,10 @@ Badges follow the board's **Status** column and **In progress** by default. If y
 | **Connect GitHub** | Your token. **Connect** checks it and saves it. | none |
 | **Your board** | Organization and board number. Paste the board link into either box to fill both. Under **Advanced**, repositories to leave out of My cards. | none, set on first use |
 | **Who's on it** | A switch for person badges. The field and statuses that put a badge on a card: the board's own `Status` column or an issue field. The first status drives the number on the icon. Below, optional names and colours: everyone gets their GitHub first name and an automatic colour; pick a login to change it. My cards uses the same field and statuses, even with badges off. | on, Status, In progress |
-| **Card colours** | A switch for all card colours. Then a switch and a colour for Customer issues and for P0 issues, and **+ Add rule** for your own rules. A card counts as a customer issue if its Customer field is filled in, or it has the label set under **Advanced**. | on, orange and red, no rules |
+| **Card colours** | A switch, then your rules: a label or field, *is*, *is not*, *starts with* or *has any value*, a value, a tag text and a colour. The first matching rule colours the border. | on, no rules |
 | **Copy link** | A switch for the copy button. | on |
 
-The status field is at the top of **Who's on it**. The Customer and Priority field names and an extra filter in the board's own syntax are under **Advanced** in each section.
+Repositories to leave out and an extra filter in the board's own syntax are under **Advanced** in **Your board**.
 
 Boxes for field names, statuses, priorities, labels, repositories, logins and your own rules offer a dropdown of what your board uses, so you pick names instead of typing them. You can still type anything.
 

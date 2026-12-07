@@ -251,7 +251,7 @@ footer a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
 /* Only the list scrolls; the header, counts and footer keep their size. */
 .hero, .stats, footer { flex-shrink: 0; }
 
-/* Customer and critical markers, matching the board. */
+/* Card colour tags, matching the board. */
 .row-ref .issue-flag {
   margin-left: 6px;
   padding: 0 5px;
@@ -261,17 +261,9 @@ footer a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
   letter-spacing: 0.03em;
   vertical-align: 1px;
 }
-.row-ref .issue-flag.customer {
-  color: color-mix(in srgb, var(--customer, #f97316) 75%, var(--text));
-  background: color-mix(in srgb, var(--customer, #f97316) 14%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--customer, #f97316) 55%, transparent);
-}
 .row-ref .issue-flag.rule {
   color: color-mix(in srgb, var(--flag, #0ea5e9) 75%, var(--text));
   background: color-mix(in srgb, var(--flag, #0ea5e9) 14%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--flag, #0ea5e9) 55%, transparent);
 }
-.row-ref .issue-flag.critical { color: #fff; background: var(--critical, #dc2626); }
-.row.customer { border-color: var(--customer, #f97316); }
 .row.rule { border-color: var(--rule, #0ea5e9); }
-.row.critical { border-color: var(--critical, #dc2626); }

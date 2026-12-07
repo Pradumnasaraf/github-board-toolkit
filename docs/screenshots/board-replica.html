@@ -82,11 +82,13 @@ for (const [name,color,count,cards] of cols){
   const crit=p==="p0";
   let line="";
   if(owner){const [n,col]=ppl[owner];line+=`<span class="qgt-badge" style="--qgt-person:${col}"><img src="${av(col,n[0])}" alt=""><span class="qgt-name">${n}</span></span>`;}
-  if(crit&&owner)line+=`<span class="qgt-tag qgt-tag-critical">P0</span>`;else if(crit)line+=`<span class="qgt-tag qgt-tag-critical">P0</span>`;
-  if(cust)line+=`<span class="qgt-tag qgt-tag-customer">Customer · ${cust}</span>`;
-  const cls=crit?"qgt-hl-critical":cust?"qgt-hl-customer":"";
+  // Two sample rules: Priority starts with P0 (red), then Customer has any value (orange).
+  if(crit)line+=`<span class="qgt-tag qgt-tag-rule" style="--qgt-rule-tag:#dc2626">P0</span>`;
+  if(cust)line+=`<span class="qgt-tag qgt-tag-rule" style="--qgt-rule-tag:#f97316">Customer · ${cust}</span>`;
+  const border=crit?"#dc2626":cust?"#f97316":"";
+  const cls=border?"qgt-hl-rule":"";
   const chips=[pr?`<span class="ch pr">⎇ #${pr}</span>`:"",...labels.map(l=>`<span class="ch ${lbl[l][1]}">${lbl[l][0]}</span>`),`<span class="ch date">Created: ${created}</span>`,`<span class="ch date">Closed: ${closed}</span>`,`<span class="ch repo"> acme-labs/${repo}</span>`,(p&&!crit)?`<span class="ch ${pri[p][1]}">${pri[p][0]}</span>`:"",`<span class="ch rel">${rel}</span>`].join("");
-  c.querySelector('.stack').insertAdjacentHTML('beforeend',`<div data-board-card-id="${k++}" class="${cls}"><div class="top"><span class="ref">${repo} #${num}${copy}</span><img class="av" src="${av(eng[k%eng.length],"ABCDEFGHJK"[k%10])}" alt=""></div>${line?`<div class="qgt-line">${line}</div>`:""}<div class="title">${title}</div><div class="chips">${chips}</div></div>`);
+  c.querySelector('.stack').insertAdjacentHTML('beforeend',`<div data-board-card-id="${k++}" class="${cls}"${border?` style="--qgt-rule:${border}"`:""}><div class="top"><span class="ref">${repo} #${num}${copy}</span><img class="av" src="${av(eng[k%eng.length],"ABCDEFGHJK"[k%10])}" alt=""></div>${line?`<div class="qgt-line">${line}</div>`:""}<div class="title">${title}</div><div class="chips">${chips}</div></div>`);
  }
  board.append(c);
 }

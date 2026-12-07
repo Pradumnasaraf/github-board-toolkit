@@ -1,12 +1,11 @@
 // Settings page. Shows friendly controls and stores the values the background script reads.
 const api = typeof browser !== "undefined" && browser.runtime ? browser : chrome;
 
-/* global QGT_DEFAULTS */
+/* global QGT_DEFAULTS, QGT_LEGACY_KEYS, qgtLegacyRules */
 const DEFAULTS = QGT_DEFAULTS;
 const KEYS = [
   "token", "field", "statuses", "project", "hiddenRepos", "basketExtra", "basketFilter", "names",
-  "customerOn", "criticalOn", "customerColor", "criticalColor",
-  "customerField", "customerLabel", "priorityField", "criticalPriority", "highlights",
+  "highlights", ...QGT_LEGACY_KEYS,
   "badgesOn", "coloursOn", "copyOn",
 ];
 const PEOPLE_COLORS = ["#38bdf8", "#f472b6", "#a78bfa", "#fb923c", "#2dd4bf", "#facc15", "#4ade80"];
@@ -29,14 +28,6 @@ const ui = {
   badgesOn: $("badges-on"),
   coloursOn: $("colours-on"),
   copyOn: $("copy-on"),
-  customerOn: $("customer-on"),
-  criticalOn: $("critical-on"),
-  customerColor: $("customer-color"),
-  criticalColor: $("critical-color"),
-  customerField: $("customer-field"),
-  customerLabel: $("customer-label"),
-  priorityField: $("priority-field"),
-  criticalPriority: $("critical-priority"),
   tokenResult: $("token-result"),
   saveResult: $("save-result"),
 };
@@ -152,13 +143,7 @@ function paintSwatch(input) {
   input.closest(".swatch").style.setProperty("--swatch", input.value);
 }
 
-function syncHighlights() {
-  paintSwatch(ui.customerColor);
-  paintSwatch(ui.criticalColor);
-  ui.customerOn.closest(".toggle-row").classList.toggle("off", !ui.customerOn.checked);
-  ui.criticalOn.closest(".toggle-row").classList.toggle("off", !ui.criticalOn.checked);
-}
-for (const el of [ui.customerColor, ui.criticalColor, ui.customerOn, ui.criticalOn]) el.addEventListener("input", syncHighlights);
+
 
 // --- People: one row per person; stored as "login = Name #colour" lines ----------------------------
 
@@ -234,19 +219,22 @@ function serializePeople() {
 
 $("add-person").addEventListener("click", () => addPersonRow().querySelector(".p-login").focus());
 
-// --- Your own highlights: Label or field, is / is not, value; stored as [{ target, op, value, text, color }]
+// --- Card colour rules: Label or field, how it matches, value; stored as [{ target, op, value, text, color }]
+// op: "is", "not", "starts" (starts with), "any" (has any value, no value box needed).
 
 const RULE_COLORS = ["#0ea5e9", "#14b8a6", "#eab308", "#ec4899", "#22c55e", "#64748b"];
 
-// A new rule takes the first colour not already used by Customer, P0 or another rule.
+// A new rule takes the first colour no other rule uses.
 function freeRuleColor() {
-  const used = new Set([ui.customerColor.value, ui.criticalColor.value, ...[...ui.rules.querySelectorAll(".r-color")].map((c) => c.value)].map((c) => c.toLowerCase()));
+  const used = new Set([...ui.rules.querySelectorAll(".r-color")].map((c) => c.value.toLowerCase()));
   return RULE_COLORS.find((c) => !used.has(c)) || RULE_COLORS[ui.rules.children.length % RULE_COLORS.length];
 }
 
 // Rules saved before the three-part form kept one "match" string: a label, or "Field = value".
 function ruleParts(rule) {
-  if (typeof rule.match !== "string" || typeof rule.target === "string") return { target: rule.target || "", op: rule.op === "not" ? "not" : "is", value: rule.value || "" };
+  if (typeof rule.match !== "string" || typeof rule.target === "string") {
+    return { target: rule.target || "", op: ["is", "not", "starts", "any"].includes(rule.op) ? rule.op : "is", value: rule.value || "" };
+  }
   const m = String(rule.match).match(/^(.+?)\s*=\s*(.+)$/);
   return m ? { target: m[1].trim(), op: "is", value: m[2].trim() } : { target: "Label", op: "is", value: String(rule.match).trim() };
 }
@@ -268,8 +256,15 @@ function addRuleRow(rule = {}) {
   const sync = () => {
     paintSwatch(color);
     row.style.setProperty("--swatch", color.value);
+    // "Has any value" needs no value: the card's own value is added to the tag on the board.
+    const any = op.value === "any";
+    value.disabled = any;
+    value.placeholder = any ? "Card's own value" : "Value";
+    if (any) value.value = "";
     const v = value.value.trim();
-    preview.textContent = text.value.trim() || (v && op.value === "not" ? `Not ${v}` : v) || "Tag";
+    const t = target.value.trim();
+    const base = text.value.trim() || (any ? t : op.value === "not" && v ? `Not ${v}` : v);
+    preview.textContent = (any && base ? `${base} · …` : base) || "Tag";
   };
   for (const el of [target, op, value, text, color]) el.addEventListener("input", sync);
   op.addEventListener("change", sync);
@@ -298,7 +293,8 @@ function unfinishedRules() {
   const bad = [...ui.rules.querySelectorAll(".rule")].filter((row) => {
     const t = row.querySelector(".r-target").value.trim();
     const v = row.querySelector(".r-value").value.trim();
-    return Boolean(t) !== Boolean(v);
+    const any = row.querySelector(".r-op").value === "any";
+    return any ? !t : Boolean(t) !== Boolean(v);
   });
   ui.rules.querySelectorAll(".rule").forEach((row) => row.classList.toggle("invalid", bad.includes(row)));
   return bad;
@@ -313,7 +309,7 @@ function serializeRules() {
       text: row.querySelector(".r-text").value.trim(),
       color: row.querySelector(".r-color").value,
     }))
-    .filter((r) => r.target && r.value);
+    .filter((r) => r.target && (r.value || r.op === "any"));
 }
 
 $("add-rule").addEventListener("click", () => addRuleRow().querySelector(".r-target").focus());
@@ -351,7 +347,6 @@ const statusValuesOf = (name) => {
 const OPTIONS = {
   field: () => [...new Set([...(board.boardStatus ? [board.boardStatus.name] : []), ...Object.keys(board.fields).sort()])],
   status: () => statusValuesOf(ui.field.value || DEFAULTS.field),
-  priority: () => valuesOf(ui.priorityField.value),
   label: () => board.labels,
   repo: () => board.repos.map((r) => shortRepo(r, ui.org.value.trim())),
   login: () => board.logins,
@@ -516,16 +511,10 @@ function fill(s) {
   ui.people.replaceChildren();
   for (const person of parsePeople(s.names ?? DEFAULTS.names)) addPersonRow(person);
   ui.rules.replaceChildren();
-  for (const rule of Array.isArray(s.highlights) ? s.highlights : DEFAULTS.highlights) {
+  // Old fixed Customer and P0 settings show up as the first rules; Save stores them as rules.
+  for (const rule of [...qgtLegacyRules(s), ...(Array.isArray(s.highlights) ? s.highlights : DEFAULTS.highlights)]) {
     if (rule && typeof rule === "object") addRuleRow(rule);
   }
-
-  ui.customerOn.checked = s.customerOn ?? DEFAULTS.customerOn;
-  ui.criticalOn.checked = s.criticalOn ?? DEFAULTS.criticalOn;
-  ui.customerColor.value = s.customerColor || DEFAULTS.customerColor;
-  ui.criticalColor.value = s.criticalColor || DEFAULTS.criticalColor;
-  for (const k of ["customerField", "customerLabel", "priorityField", "criticalPriority"]) ui[k].value = s[k] ?? DEFAULTS[k];
-  syncHighlights();
   updateTriggerLine();
   for (const k of ["badgesOn", "coloursOn", "copyOn"]) ui[k].checked = s[k] ?? DEFAULTS[k];
   syncFeatures();
@@ -541,7 +530,7 @@ $("save").addEventListener("click", async () => {
   const unfinished = unfinishedRules();
   if (unfinished.length) {
     unfinished[0].querySelector(unfinished[0].querySelector(".r-target").value.trim() ? ".r-value" : ".r-target").focus();
-    return say(ui.saveResult, "Finish or remove the rule marked in red: it needs a label or field and a value.", false);
+    return say(ui.saveResult, "Finish or remove the rule marked in red: it needs a label or field, and a value unless it is Has any value.", false);
   }
 
   await api.storage.local.set({
@@ -552,20 +541,12 @@ $("save").addEventListener("click", async () => {
     statuses: statuses.join(", "),
     field: ui.field.value.trim() || DEFAULTS.field,
     names: serializePeople(),
-    customerOn: ui.customerOn.checked,
-    criticalOn: ui.criticalOn.checked,
-    customerColor: ui.customerColor.value,
-    criticalColor: ui.criticalColor.value,
-    customerField: ui.customerField.value.trim(),
-    customerLabel: ui.customerLabel.value.trim(),
-    priorityField: ui.priorityField.value.trim(),
-    criticalPriority: ui.criticalPriority.value.trim(),
     highlights: serializeRules(),
     badgesOn: ui.badgesOn.checked,
     coloursOn: ui.coloursOn.checked,
     copyOn: ui.copyOn.checked,
   });
-  await api.storage.local.remove("basketFilter");
+  await api.storage.local.remove(["basketFilter", ...QGT_LEGACY_KEYS]);
   say(ui.saveResult, ui.token.value.trim() ? "Saved. Reload the board to see it." : "Saved. Connect GitHub to see anything.", Boolean(ui.token.value.trim()));
 });
 

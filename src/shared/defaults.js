@@ -16,17 +16,28 @@ const QGT_DEFAULTS = Object.freeze({
   basketExtra: "",
   // One "login = Name #colour" per line (colour optional). Logins not listed keep their login and get a colour from the palette.
   names: "",
-  // Card highlights: issues with the Customer field set, and critical priority.
-  // customerLabel is an optional extra signal; empty means the field alone decides.
-  customerField: "Customer",
-  customerLabel: "",
-  priorityField: "Priority",
-  criticalPriority: "P0",
-  customerOn: true,
-  criticalOn: true,
-  // Your own highlights: [{ target, op, value, text, color }]. target is "Label" or a field name, op is "is" or "not".
+  // Card colour rules, first match colours the border: [{ target, op, value, text, color }].
+  // target is "Label" or a field name; op is "is", "not", "starts" (starts with) or "any" (has any value).
   highlights: [],
-  customerColor: "#f97316",
-  criticalColor: "#dc2626",
   staleDays: 3,
 });
+
+// Settings saved before Card colours became rules-only kept fixed Customer and P0 colours.
+// They turn into the first rules, in the old order (P0 border first). Only stored keys count, so a
+// fresh install gets no rules. The settings page saves the result and removes the old keys.
+const QGT_LEGACY_KEYS = ["customerOn", "criticalOn", "customerField", "customerLabel", "priorityField", "criticalPriority", "customerColor", "criticalColor"];
+// eslint-disable-next-line no-unused-vars
+function qgtLegacyRules(s) {
+  if (!QGT_LEGACY_KEYS.some((k) => s[k] !== undefined)) return [];
+  const pick = (k, d) => (typeof s[k] === "string" ? s[k].trim() : d);
+  const out = [];
+  const priority = pick("priorityField", "Priority");
+  const p0 = pick("criticalPriority", "P0");
+  if (s.criticalOn !== false && priority && p0) out.push({ target: priority, op: "starts", value: p0, text: p0, color: s.criticalColor || "#dc2626" });
+  const customer = pick("customerField", "Customer");
+  const label = pick("customerLabel", "");
+  const color = s.customerColor || "#f97316";
+  if (s.customerOn !== false && customer) out.push({ target: customer, op: "any", value: "", text: "Customer", color });
+  if (s.customerOn !== false && label) out.push({ target: "Label", op: "is", value: label, text: "Customer", color });
+  return out;
+}

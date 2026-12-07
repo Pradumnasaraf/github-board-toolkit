@@ -10,7 +10,7 @@ A Manifest V3 browser extension that makes GitHub project boards easier to read:
 |---|---|
 | `manifest.json` | The only manifest. `scripts/build.mjs` generates the Firefox one. |
 | `src/background/service-worker.js` | Every GitHub GraphQL call, caching, My cards, the toolbar number. |
-| `src/content/board-badges.{js,css}` | Owner badges, Customer/P0 and rule colours, copy buttons on board cards. |
+| `src/content/board-badges.{js,css}` | Owner badges, card colour rules, copy buttons on board cards. |
 | `src/popup/` | The My cards popup. |
 | `src/options/` | The settings page. |
 | `src/shared/defaults.js` | All default settings. Loaded by every part. |

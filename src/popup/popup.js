@@ -69,10 +69,6 @@ function render(data) {
   }
 
   $("who").textContent = `@${data.login} · ${data.project}`;
-  if (data.colors) {
-    document.documentElement.style.setProperty("--customer", data.colors.customer);
-    document.documentElement.style.setProperty("--critical", data.colors.critical);
-  }
   const avatar = $("avatar");
   avatar.src = `https://github.com/${encodeURIComponent(data.login)}.png?size=72`;
   avatar.hidden = false;
@@ -111,20 +107,12 @@ function render(data) {
       ref.textContent = `${it.repo.split("/")[1]} #${it.number}`;
       const open = it.state !== "CLOSED";
       ref.append(el("span", `issue-state ${open ? "open" : "closed"}`, open ? "open" : "closed"));
-      if (it.critical) {
-        row.classList.add("critical");
-        ref.append(el("span", "issue-flag critical", it.critical.split(":")[0].trim()));
-      }
-      if (it.customer) {
-        row.classList.add("customer");
-        ref.append(el("span", "issue-flag customer", it.customer === true ? "customer" : it.customer));
-      }
       for (const t of it.tags || []) {
         const flag = el("span", "issue-flag rule", t.text);
         flag.style.setProperty("--flag", t.color);
         ref.append(flag);
       }
-      if (!it.critical && !it.customer && it.tags?.length) {
+      if (it.tags?.length) {
         row.classList.add("rule");
         row.style.setProperty("--rule", it.tags[0].color);
       }
