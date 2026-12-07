@@ -305,6 +305,8 @@ input:focus, textarea:focus, select:focus, .tags:focus-within { border-color: va
 .rule .icon-x { grid-column: 5; grid-row: 1; }
 .rule.invalid .r-target, .rule.invalid .r-value { border-color: var(--red); }
 .rule .r-text { grid-column: 2 / span 2; }
+/* A free-text field has only one way to match: show it as plain text, not as a greyed-out box. */
+.rule .r-op:disabled { opacity: 1; cursor: default; background-image: none; padding-right: var(--control-pad); color: var(--text-2); }
 .rule .chip-preview {
   grid-column: 4;
   justify-self: start;

@@ -211,6 +211,7 @@ describe("suggestions for the settings", () => {
     const res = JSON.parse(JSON.stringify(await send({ type: "suggestions" })));
     assert.deepEqual(res.labels, ["kind/bug", "kind/highlight"]);
     assert.deepEqual(res.fields, { Priority: ["P1: Must Have"], Version: ["2.2", "2.10"], Customer: ["Globex"] });
+    assert.deepEqual(res.fieldTypes, { Priority: "select", Version: "select", Customer: "text" });
     assert.deepEqual(res.repos, ["acme-labs/api", "acme-labs/web"]);
     assert.deepEqual(res.logins, ["alex", "sam"]);
     assert.deepEqual(res.people, [{ login: "alex", name: "" }, { login: "sam", name: "Sam" }]);

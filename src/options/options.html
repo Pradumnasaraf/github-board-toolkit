@@ -129,7 +129,7 @@
       </div>
       <div class="feature-body">
         <div class="rules-block">
-          <p class="help">Each rule picks a label or a field, how it matches, and a value. Matching cards get the tag, and the first matching rule in the list colours the border. <em>Has any value</em> adds the card's own value to the tag, like <code>Customer · Globex</code>. <em>Is not</em> also matches cards where the field is empty.</p>
+          <p class="help">Pick a label or a field. Labels and fields with fixed choices then take a value from the list. Free-text fields, like Customer, match any card where they are filled in, and the tag shows the card's value, like <code>Customer · Globex</code>. The first matching rule colours the border.</p>
           <div class="rules" id="rules" role="list"></div>
           <button class="btn add" id="add-rule" type="button"><span aria-hidden="true">+</span> Add rule</button>
         </div>
@@ -139,9 +139,6 @@
             <input type="text" class="r-target" data-options="target" spellcheck="false" autocomplete="off" placeholder="Label or field" aria-label="Label or field">
             <select class="r-op" aria-label="Match">
               <option value="is">is</option>
-              <option value="not">is not</option>
-              <option value="starts">starts with</option>
-              <option value="any">has any value</option>
             </select>
             <input type="text" class="r-value" data-options="value" spellcheck="false" autocomplete="off" placeholder="Value" aria-label="Value">
             <button class="icon-x" type="button" aria-label="Remove rule">×</button>

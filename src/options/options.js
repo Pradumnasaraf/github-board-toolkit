@@ -239,6 +239,28 @@ function ruleParts(rule) {
   return m ? { target: m[1].trim(), op: "is", value: m[2].trim() } : { target: "Label", op: "is", value: String(rule.match).trim() };
 }
 
+// What the first box points at decides the rest of the row:
+// - a label or a fixed-choice field: "is" / "is not" and a value picked from its choices;
+// - a free-text field (like Customer): only "has any value", no value box; the tag shows the card's value;
+// - unknown (board not loaded yet, or typed by hand): every way to match, so nothing is lost.
+const OP_LABELS = { is: "is", not: "is not", starts: "starts with", any: "has any value" };
+
+function targetKind(name) {
+  const t = String(name).trim().toLowerCase();
+  if (!t) return "empty";
+  if (t === "label") return "label";
+  if (boardState !== "ready") return "unknown";
+  const key = Object.keys(board.fieldTypes || {}).find((k) => k.toLowerCase() === t);
+  return key ? board.fieldTypes[key] : "unknown";
+}
+
+function opsFor(kind, current) {
+  const ops = kind === "text" ? ["any"] : kind === "label" || kind === "select" ? ["is", "not"] : ["is", "not", "any"];
+  // A saved "starts with" rule keeps its choice until it can be turned into a plain value.
+  if (current === "starts" && !ops.includes("starts")) ops.push("starts");
+  return ops;
+}
+
 function addRuleRow(rule = {}) {
   const row = $("rule-tpl").content.firstElementChild.cloneNode(true);
   const target = row.querySelector(".r-target");
@@ -249,42 +271,67 @@ function addRuleRow(rule = {}) {
   const preview = row.querySelector(".chip-preview");
   const parts = ruleParts(rule);
   target.value = parts.target;
-  op.value = parts.op;
   value.value = parts.value;
   text.value = rule.text || "";
   color.value = rule.color || freeRuleColor();
+  let wanted = parts.op;
+
   const sync = () => {
     paintSwatch(color);
     row.style.setProperty("--swatch", color.value);
-    // "Has any value" needs no value: the card's own value is added to the tag on the board.
     const any = op.value === "any";
     value.disabled = any;
-    value.placeholder = any ? "Card's own value" : "Value";
+    value.placeholder = any ? "Tag shows the card's value" : "Value";
     if (any) value.value = "";
     const v = value.value.trim();
-    const t = target.value.trim();
-    const base = text.value.trim() || (any ? t : op.value === "not" && v ? `Not ${v}` : v);
+    const base = text.value.trim() || (any ? target.value.trim() : op.value === "not" && v ? `Not ${v}` : v);
     preview.textContent = (any && base ? `${base} · …` : base) || "Tag";
   };
-  for (const el of [target, op, value, text, color]) el.addEventListener("input", sync);
-  op.addEventListener("change", sync);
-  // Switching to another known label or field drops a value that does not belong to it.
+
+  // Rebuilds the middle box for what the first box points at, keeping the choice when it still fits.
+  const refresh = () => {
+    const kind = targetKind(target.value);
+    // An old "Priority starts with P0" becomes "Priority is P0: Critical" once exactly one choice fits.
+    if (wanted === "starts" && kind === "select" && value.value.trim()) {
+      const hits = valuesOf(target.value).filter((x) => x.toLowerCase().startsWith(value.value.trim().toLowerCase()));
+      if (hits.length === 1) {
+        wanted = "is";
+        value.value = hits[0];
+      }
+    }
+    const ops = opsFor(kind, wanted);
+    if (!ops.includes(wanted)) wanted = ops[0];
+    op.replaceChildren(...ops.map((o) => {
+      const opt = document.createElement("option");
+      opt.value = o;
+      opt.textContent = OP_LABELS[o];
+      return opt;
+    }));
+    op.value = wanted;
+    op.disabled = ops.length === 1;
+    sync();
+  };
+  row.refreshRule = refresh;
+
+  for (const el of [op, value, text, color]) el.addEventListener("input", sync);
+  op.addEventListener("change", () => {
+    wanted = op.value;
+    sync();
+  });
   target.addEventListener("input", () => {
     row.classList.remove("invalid");
-    if (boardState !== "ready" || !value.value.trim()) return;
-    const t = target.value.trim().toLowerCase();
-    const known = t === "label" || Object.keys(board.fields).some((f) => f.toLowerCase() === t);
-    if (!known) return;
-    const options = t === "label" ? board.labels : valuesOf(t);
-    if (!options.some((v) => v.toLowerCase() === value.value.trim().toLowerCase())) {
-      value.value = "";
-      sync();
+    // Switching to another known label or field drops a value that does not belong to it.
+    const kind = targetKind(target.value);
+    if ((kind === "label" || kind === "select") && value.value.trim()) {
+      const options = kind === "label" ? board.labels : valuesOf(target.value);
+      if (!options.some((x) => x.toLowerCase() === value.value.trim().toLowerCase())) value.value = "";
     }
+    refresh();
   });
   value.addEventListener("input", () => row.classList.remove("invalid"));
   row.querySelector(".icon-x").addEventListener("click", () => row.remove());
   ui.rules.append(row);
-  sync();
+  refresh();
   return row;
 }
 
@@ -328,6 +375,7 @@ function loadBoard() {
     board = res || null;
     boardError = res?.error || "";
     boardState = res?.error ? "error" : res && (res.labels?.length || Object.keys(res.fields || {}).length || res.boardStatus) ? "ready" : "empty";
+    ui.rules.querySelectorAll(".rule").forEach((row) => row.refreshRule?.());
     if (openBox) render();
   });
 }
@@ -354,7 +402,8 @@ const OPTIONS = {
   target: () => ["Label", ...Object.keys(board.fields).sort()],
   value: () => {
     const t = openBox.closest(".rule")?.querySelector(".r-target").value.trim() || "";
-    return t.toLowerCase() === "label" ? board.labels : valuesOf(t);
+    if (t.toLowerCase() === "label") return board.labels;
+    return board.fieldTypes?.[Object.keys(board.fields).find((k) => k.toLowerCase() === t.toLowerCase())] === "text" ? [] : valuesOf(t);
   },
 };
 

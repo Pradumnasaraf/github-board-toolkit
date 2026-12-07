@@ -384,7 +384,7 @@ async function suggestions() {
   try {
     const { items } = await projectItems(settings, "", SUGGEST_QUERY);
     const labels = new Map();
-    const fields = new Map(); // lower-case name -> { name, values: Map }
+    const fields = new Map(); // lower-case name -> { name, type: "select" | "text", values: Map }
     const repos = new Set();
     const logins = new Map(); // lower-case login -> { login, name }
     for (const it of items) {
@@ -397,15 +397,19 @@ async function suggestions() {
         const name = v?.field?.name;
         const value = String(v?.name ?? v?.value ?? "").trim();
         if (!name) continue;
-        if (!fields.has(name.toLowerCase())) fields.set(name.toLowerCase(), { name, values: new Map() });
+        // A single-select value comes back as "name", a text value as "value".
+        if (!fields.has(name.toLowerCase())) fields.set(name.toLowerCase(), { name, type: v.name !== undefined ? "select" : "text", values: new Map() });
         const seen = fields.get(name.toLowerCase()).values;
         if (value && !seen.has(value.toLowerCase())) seen.set(value.toLowerCase(), value);
       }
     }
     const sorted = (list) => [...list].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     const people = [...logins.values()].sort((a, b) => a.login.localeCompare(b.login));
-    const out = { labels: sorted(labels.values()), fields: {}, repos: sorted(repos), logins: people.map((p) => p.login), people };
-    for (const f of fields.values()) out.fields[f.name] = sorted(f.values.values());
+    const out = { labels: sorted(labels.values()), fields: {}, fieldTypes: {}, repos: sorted(repos), logins: people.map((p) => p.login), people };
+    for (const f of fields.values()) {
+      out.fields[f.name] = sorted(f.values.values());
+      out.fieldTypes[f.name] = f.type;
+    }
     // The board's own Status column, in the board's order (Todo, In progress, Done). Kept apart from the
     // issue fields: badges can follow it, but highlight rules only read issue fields and labels.
     out.boardStatus = await boardStatusOptions(settings).catch(() => null);
