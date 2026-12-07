@@ -14,7 +14,7 @@ A browser extension that makes a GitHub project board work for QA. See who holds
 
 - **Who holds the card.** Under each issue number, a badge in that person's colour shows who moved the card to its current status (for example In progress or Waiting for clarification). Hover it to see the exact date.
 - **Customer and P0 highlights.** Cards with the Customer field filled in, or the `kind/customer-request` label, get an orange border and a `Customer · Globex` tag. P0 cards get a red border and a `P0` tag. GitHub's own Customer and P0 chips are hidden while the extension runs, so nothing shows twice. Turn the extension off and they come back.
-- **Your own highlights.** Add rules in the settings: a label (`kind/highlight`) or a field value (`Priority = P1`), a tag text and a colour. Matching cards get the tag, and the colour as their border when they have no Customer or P0 border.
+- **Your own highlights.** Add rules in the settings, like *Decisions is Approved* or *Label is not kind/internal*: pick a label or field, *is* or *is not*, and a value from dropdowns, then a tag text and a colour. Matching cards get the tag, and the colour as their border when they have no Customer or P0 border. *Is not* also matches an empty field.
 - **Copy link.** A small copy button right after `repo #123` copies the issue URL and shows a short "Copied" message. It does not open the card or start a drag.
 
 ### In the toolbar

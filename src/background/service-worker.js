@@ -36,19 +36,26 @@ function parseNames(raw) {
   return out;
 }
 
-// Custom highlight rules from the settings. match is a label, or "Field = value" for a field.
-// The tag text falls back to the label or the value. Rows without a match are dropped.
+// Custom highlight rules from the settings: { target, op, value, text, color }.
+// target is "Label" or a field name; op "not" turns the match around. Rules saved before the
+// three-part form kept one "match" string (a label, or "Field = value"), which still works.
 function parseRules(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
   for (const r of raw) {
-    const match = String(r?.match || "").trim();
-    if (!match) continue;
-    const color = /^#[0-9a-fA-F]{6}$/.test(r?.color) ? r.color : "#8b5cf6";
-    const text = String(r?.text || "").trim();
-    const m = match.match(/^(.+?)\s*=\s*(.+)$/);
-    if (m) out.push({ field: m[1].trim(), value: m[2].trim(), text: text || m[2].trim(), color });
-    else out.push({ label: match, text: text || match, color });
+    if (!r || typeof r !== "object") continue;
+    let target = typeof r.target === "string" ? r.target.trim() : "";
+    let value = typeof r.value === "string" ? r.value.trim() : "";
+    if (!target && typeof r.match === "string" && r.match.trim()) {
+      const m = String(r.match).trim().match(/^(.+?)\s*=\s*(.+)$/);
+      [target, value] = m ? [m[1].trim(), m[2].trim()] : ["Label", String(r.match).trim()];
+    }
+    if (!target || !value) continue;
+    const not = r.op === "not";
+    const color = /^#[0-9a-fA-F]{6}$/.test(r.color) ? r.color : "#8b5cf6";
+    const text = (typeof r.text === "string" ? r.text.trim() : "") || (not ? `Not ${value}` : value);
+    const isLabel = target.toLowerCase() === "label";
+    out.push({ target: isLabel ? "label" : "field", field: isLabel ? "" : target, value, not, text, color });
   }
   return out;
 }
@@ -144,7 +151,12 @@ function summarize(issue, settings) {
   const priority = settings.priorityField ? fieldValue(settings.priorityField) : "";
   const critical = settings.criticalPriority && priority.toLowerCase().startsWith(settings.criticalPriority.toLowerCase()) ? priority : null;
   const tags = (settings.rules || [])
-    .filter((r) => (r.label ? labels.includes(r.label.toLowerCase()) : fieldValue(r.field).toLowerCase() === r.value.toLowerCase()))
+    // "is not" also matches an empty field or a missing label, like GitHub's -field:value filter.
+    .filter((r) => {
+      const v = r.value.toLowerCase();
+      const hit = r.target === "label" ? labels.includes(v) : fieldValue(r.field).toLowerCase() === v;
+      return r.not ? !hit : hit;
+    })
     .map((r) => ({ text: r.text, color: r.color }));
   return { ...latestChange(issue?.timelineItems?.nodes, settings.field), customer, critical, tags };
 }

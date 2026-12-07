@@ -194,43 +194,83 @@ function serializePeople() {
 
 $("add-person").addEventListener("click", () => addPersonRow().querySelector(".p-login").focus());
 
-// --- Your own highlights: one row per rule; stored as [{ match, text, color }] -----------------------
+// --- Your own highlights: Label or field, is / is not, value; stored as [{ target, op, value, text, color }]
 
 const RULE_COLORS = ["#8b5cf6", "#0ea5e9", "#14b8a6", "#eab308", "#ec4899", "#64748b"];
 
+// Rules saved before the three-part form kept one "match" string: a label, or "Field = value".
+function ruleParts(rule) {
+  if (typeof rule.match !== "string" || typeof rule.target === "string") return { target: rule.target || "", op: rule.op === "not" ? "not" : "is", value: rule.value || "" };
+  const m = String(rule.match).match(/^(.+?)\s*=\s*(.+)$/);
+  return m ? { target: m[1].trim(), op: "is", value: m[2].trim() } : { target: "Label", op: "is", value: String(rule.match).trim() };
+}
+
 function addRuleRow(rule = {}) {
   const row = $("rule-tpl").content.firstElementChild.cloneNode(true);
-  const match = row.querySelector(".r-match");
+  const target = row.querySelector(".r-target");
+  const op = row.querySelector(".r-op");
+  const value = row.querySelector(".r-value");
   const text = row.querySelector(".r-text");
   const color = row.querySelector(".r-color");
   const preview = row.querySelector(".chip-preview");
-  match.value = rule.match || "";
+  const parts = ruleParts(rule);
+  target.value = parts.target;
+  op.value = parts.op;
+  value.value = parts.value;
   text.value = rule.text || "";
   color.value = rule.color || RULE_COLORS[ui.rules.children.length % RULE_COLORS.length];
   const sync = () => {
     paintSwatch(color);
     row.style.setProperty("--swatch", color.value);
-    const m = match.value.trim();
-    preview.textContent = text.value.trim() || (m.includes("=") ? m.split("=").slice(1).join("=").trim() : m) || "Tag";
+    const v = value.value.trim();
+    preview.textContent = text.value.trim() || (v && op.value === "not" ? `Not ${v}` : v) || "Tag";
   };
-  for (const el of [match, text, color]) el.addEventListener("input", sync);
+  for (const el of [target, op, value, text, color]) el.addEventListener("input", sync);
+  op.addEventListener("change", sync);
+  // Switching to another known label or field drops a value that does not belong to it.
+  target.addEventListener("input", () => {
+    row.classList.remove("invalid");
+    if (boardState !== "ready" || !value.value.trim()) return;
+    const t = target.value.trim().toLowerCase();
+    const known = t === "label" || Object.keys(board.fields).some((f) => f.toLowerCase() === t);
+    if (!known) return;
+    const options = t === "label" ? board.labels : valuesOf(t);
+    if (!options.some((v) => v.toLowerCase() === value.value.trim().toLowerCase())) {
+      value.value = "";
+      sync();
+    }
+  });
+  value.addEventListener("input", () => row.classList.remove("invalid"));
   row.querySelector(".icon-x").addEventListener("click", () => row.remove());
   ui.rules.append(row);
   sync();
   return row;
 }
 
+// Rows with only one of the two boxes filled are unfinished; Save points at them instead of dropping them.
+function unfinishedRules() {
+  const bad = [...ui.rules.querySelectorAll(".rule")].filter((row) => {
+    const t = row.querySelector(".r-target").value.trim();
+    const v = row.querySelector(".r-value").value.trim();
+    return Boolean(t) !== Boolean(v);
+  });
+  ui.rules.querySelectorAll(".rule").forEach((row) => row.classList.toggle("invalid", bad.includes(row)));
+  return bad;
+}
+
 function serializeRules() {
   return [...ui.rules.querySelectorAll(".rule")]
     .map((row) => ({
-      match: row.querySelector(".r-match").value.trim(),
+      target: row.querySelector(".r-target").value.trim(),
+      op: row.querySelector(".r-op").value,
+      value: row.querySelector(".r-value").value.trim(),
       text: row.querySelector(".r-text").value.trim(),
       color: row.querySelector(".r-color").value,
     }))
-    .filter((r) => r.match);
+    .filter((r) => r.target && r.value);
 }
 
-$("add-rule").addEventListener("click", () => addRuleRow().querySelector(".r-match").focus());
+$("add-rule").addEventListener("click", () => addRuleRow().querySelector(".r-target").focus());
 
 // --- Dropdowns: names and values the board uses, so they are picked instead of typed ----------------
 // Any input with data-options="<kind>" gets a dropdown. One list element is reused for all of them.
@@ -262,7 +302,12 @@ const OPTIONS = {
   label: () => board.labels,
   repo: () => board.repos.map((r) => shortRepo(r, ui.org.value.trim())),
   login: () => board.logins,
-  rule: () => [...Object.entries(board.fields).flatMap(([f, vals]) => vals.map((v) => `${f} = ${v}`)), ...board.labels],
+  // A rule's first box: labels or any field. Its value box then lists only what that choice holds.
+  target: () => ["Label", ...Object.keys(board.fields).sort()],
+  value: () => {
+    const t = openBox.closest(".rule")?.querySelector(".r-target").value.trim() || "";
+    return t.toLowerCase() === "label" ? board.labels : valuesOf(t);
+  },
 };
 
 const list = $("suggest");
@@ -300,7 +345,9 @@ function render() {
     // A box that already holds an exact choice shows the full list, so it is easy to switch.
     shown = all.some((v) => v.toLowerCase() === q) ? all : all.filter((v) => v.toLowerCase().includes(q));
     shown = shown.slice(0, 200);
-    if (!shown.length) list.append(note(all.length ? "No match. You can still type your own." : "Nothing on your board yet."));
+    const needsTarget = kind === "value" && !openBox.closest(".rule")?.querySelector(".r-target").value.trim();
+    if (needsTarget) list.append(note("Pick a label or field first."));
+    else if (!shown.length) list.append(note(all.length ? "No match. You can still type your own." : "Nothing on your board yet. You can still type your own."));
     shown.forEach((v, i) => {
       const li = document.createElement("li");
       li.id = `suggest-${i}`;
@@ -416,7 +463,9 @@ function fill(s) {
   ui.people.replaceChildren();
   for (const person of parsePeople(s.names ?? DEFAULTS.names)) addPersonRow(person);
   ui.rules.replaceChildren();
-  for (const rule of Array.isArray(s.highlights) ? s.highlights : DEFAULTS.highlights) addRuleRow(rule);
+  for (const rule of Array.isArray(s.highlights) ? s.highlights : DEFAULTS.highlights) {
+    if (rule && typeof rule === "object") addRuleRow(rule);
+  }
 
   ui.customerOn.checked = s.customerOn ?? DEFAULTS.customerOn;
   ui.criticalOn.checked = s.criticalOn ?? DEFAULTS.criticalOn;
@@ -433,6 +482,11 @@ $("save").addEventListener("click", async () => {
   if (!/^\d+$/.test(board)) return say(ui.saveResult, "The board number is the number at the end of the board link, for example 15.", false);
   const statuses = statusTags.get();
   if (!statuses.length) return say(ui.saveResult, "Add at least one status.", false);
+  const unfinished = unfinishedRules();
+  if (unfinished.length) {
+    unfinished[0].querySelector(unfinished[0].querySelector(".r-target").value.trim() ? ".r-value" : ".r-target").focus();
+    return say(ui.saveResult, "Finish or remove the highlight marked in red: it needs a label or field and a value.", false);
+  }
 
   await api.storage.local.set({
     token: ui.token.value.trim(),
