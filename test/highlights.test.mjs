@@ -99,6 +99,8 @@ describe("card colour rules", () => {
     const both = issue({ fields: { Customer: { text: "Initech" } }, labels: ["kind/customer-request"] });
     assert.deepEqual(tagsOf(both, [customer, label]).map((t) => t.text), ["Customer · Initech"]);
     assert.deepEqual(tagsOf(issue({ labels: ["Kind/Customer-Request"] }), [customer, label]).map((t) => t.text), ["Customer"]);
+    // The label rule first still keeps the customer's name.
+    assert.deepEqual(tagsOf(both, [label, customer]), [{ text: "Customer · Initech", color: "#f97316", value: "Initech" }]);
   });
 
   test("Show value adds the card's value to an is rule, and can be turned off for has any value", () => {

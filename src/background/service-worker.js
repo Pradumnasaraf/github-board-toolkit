@@ -178,8 +178,13 @@ function summarize(issue, settings) {
     if (r.op === "not") hit = !hit;
     if (!hit) continue;
     const text = r.showValue && shown ? `${r.text} · ${shown}` : r.text;
-    // Two rules with the same tag and colour (a Customer field and a customer label) show once.
-    if (tags.some((t) => t.color === r.color && t.text.split(" · ")[0] === r.text)) continue;
+    // Two rules with the same tag and colour (a Customer field and a customer label) show once,
+    // in the first one's place, keeping the card's value if either rule shows it.
+    const same = tags.find((t) => t.color === r.color && t.text.split(" · ")[0] === r.text);
+    if (same) {
+      if (text !== r.text && same.text === r.text) Object.assign(same, { text, value: shown });
+      continue;
+    }
     tags.push({ text, color: r.color, ...(shown ? { value: shown } : {}) });
   }
   return { ...latestChange(issue?.timelineItems?.nodes, settings), tags };
