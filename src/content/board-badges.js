@@ -163,9 +163,10 @@ function ensureCopyButton(anchor, url) {
 
 // One line per card under its top row: the owner badge, then the critical, customer and your own tags.
 // The card itself gets one coloured border: critical first, then customer, then your first matching rule.
-function render(card, anchor, link, info, statuses, names) {
-  if (link && anchor !== link) ensureCopyButton(anchor, link.href.split(/[?#]/)[0]);
-  const idx = info ? statuses.findIndex((s) => s.toLowerCase() === String(info.status).toLowerCase()) : -1;
+function render(card, anchor, link, info, statuses, names, features = {}) {
+  if (features.copy === false) card.querySelectorAll(".qgt-copy").forEach((b) => b.remove());
+  else if (link && anchor !== link) ensureCopyButton(anchor, link.href.split(/[?#]/)[0]);
+  const idx = info && features.badges !== false ? statuses.findIndex((s) => s.toLowerCase() === String(info.status).toLowerCase()) : -1;
   const cls = idx === 0 ? "qgt-primary" : idx > 0 ? "qgt-secondary" : "";
   const who = cls ? names[info.login.toLowerCase()]?.name || info.name || info.login : "";
   const color = cls ? personColor(info.login, names) : "";
@@ -233,7 +234,7 @@ async function scan() {
     document.documentElement.style.setProperty("--qgt-customer", resp.colors.customer);
     document.documentElement.style.setProperty("--qgt-critical", resp.colors.critical);
   }
-  for (const f of found) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {});
+  for (const f of found) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {}, resp?.features || {});
 }
 
 function schedule() {

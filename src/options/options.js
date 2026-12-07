@@ -7,6 +7,7 @@ const KEYS = [
   "token", "field", "statuses", "project", "hiddenRepos", "basketExtra", "basketFilter", "names",
   "customerOn", "criticalOn", "customerColor", "criticalColor",
   "customerField", "customerLabel", "priorityField", "criticalPriority", "highlights",
+  "badgesOn", "coloursOn", "copyOn",
 ];
 const PEOPLE_COLORS = ["#38bdf8", "#f472b6", "#a78bfa", "#fb923c", "#2dd4bf", "#facc15", "#4ade80"];
 
@@ -25,6 +26,9 @@ const ui = {
   field: $("field"),
   people: $("people"),
   rules: $("rules"),
+  badgesOn: $("badges-on"),
+  coloursOn: $("colours-on"),
+  copyOn: $("copy-on"),
   customerOn: $("customer-on"),
   criticalOn: $("critical-on"),
   customerColor: $("customer-color"),
@@ -134,6 +138,13 @@ function splitLegacyFilter(filter) {
 
 const shortRepo = (repo, org) => (repo.toLowerCase().startsWith(`${org.toLowerCase()}/`) ? repo.slice(org.length + 1) : repo);
 const fullRepo = (repo, org) => (repo.includes("/") ? repo : `${org}/${repo}`);
+
+// --- Feature switches: a switched-off section stays editable but dims ------------------------------
+
+function syncFeatures() {
+  for (const el of [ui.badgesOn, ui.coloursOn, ui.copyOn]) el.closest(".feature").classList.toggle("off", !el.checked);
+}
+for (const el of [ui.badgesOn, ui.coloursOn, ui.copyOn]) el.addEventListener("input", syncFeatures);
 
 // --- Highlights: toggle + colour ------------------------------------------------------------------
 
@@ -516,6 +527,8 @@ function fill(s) {
   for (const k of ["customerField", "customerLabel", "priorityField", "criticalPriority"]) ui[k].value = s[k] ?? DEFAULTS[k];
   syncHighlights();
   updateTriggerLine();
+  for (const k of ["badgesOn", "coloursOn", "copyOn"]) ui[k].checked = s[k] ?? DEFAULTS[k];
+  syncFeatures();
 }
 
 $("save").addEventListener("click", async () => {
@@ -548,6 +561,9 @@ $("save").addEventListener("click", async () => {
     priorityField: ui.priorityField.value.trim(),
     criticalPriority: ui.criticalPriority.value.trim(),
     highlights: serializeRules(),
+    badgesOn: ui.badgesOn.checked,
+    coloursOn: ui.coloursOn.checked,
+    copyOn: ui.copyOn.checked,
   });
   await api.storage.local.remove("basketFilter");
   say(ui.saveResult, ui.token.value.trim() ? "Saved. Reload the board to see it." : "Saved. Connect GitHub to see anything.", Boolean(ui.token.value.trim()));

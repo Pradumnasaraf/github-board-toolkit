@@ -12,7 +12,7 @@ A browser extension that makes a GitHub project board easier to read. See who ho
 
 ### On the board
 
-- **Who holds the card.** Under each issue number, a badge in that person's colour shows who moved the card to its current status (for example In progress). It follows the board's own Status column, or an issue field such as `QA Status`. Hover it to see the exact date.
+- **Who holds the card.** Under each issue number, a badge in that person's colour shows who moved the card to its current status (for example In progress). It follows the board's own Status column, or an issue field such as `QA Status`. Hover it to see the exact date. Each feature on the board has its own switch in the settings.
 - **Customer and P0 colours.** Cards with the Customer field filled in (or a label you choose, such as `kind/customer-request`) get an orange border and a `Customer · Globex` tag. P0 cards get a red border and a `P0` tag. GitHub's own Customer and P0 chips are hidden while the extension runs, so nothing shows twice. Turn the extension off and they come back.
 - **Your own rules.** Add rules in the settings, like *Decisions is Approved* or *Label is not kind/internal*: pick a label or field, *is* or *is not*, and a value from dropdowns, then a tag text and a colour. Matching cards get the tag, and the colour as their border when they have no Customer or P0 border. *Is not* also matches an empty field.
 - **Copy link.** A small copy button right after `repo #123` copies the issue URL and shows a short "Copied" message. It does not open the card or start a drag.
@@ -48,7 +48,7 @@ Run `npm install && npm run build`, then load `dist/qa-github-toolkit-<version>-
 3. Add your **organization** and **board number** (or paste the board link) and click **Save**.
 4. Reload your project board.
 
-Badges follow the board's **Status** column and **In progress** by default. If your team tracks work in an issue field instead (for example `QA Status`), pick it under **Who holds each card**.
+Badges follow the board's **Status** column and **In progress** by default. If your team tracks work in an issue field instead (for example `QA Status`), pick it under **Who's on it**.
 
 ## Settings
 
@@ -58,10 +58,11 @@ Badges follow the board's **Status** column and **In progress** by default. If y
 |---|---|---|
 | **Connect GitHub** | Your token. **Connect** checks it and saves it. | none |
 | **Your board** | Organization and board number. Paste the board link into either box to fill both. Under **Advanced**, repositories to leave out of My cards. | none, set on first use |
-| **Who holds each card** | The field and statuses that put a person badge on a card: the board's own `Status` column or an issue field. The first status drives the number on the icon. Below, optional names and colours: everyone gets their GitHub first name and an automatic colour; pick a login to change it. | Status, In progress |
-| **Card colours** | A switch and a colour for Customer issues and for P0 issues. A card counts as a customer issue if its Customer field is filled in, or it has the label set under **Advanced**. Below them, **+ Add rule** adds your own rules. | both on, orange and red, no rules |
+| **Who's on it** | A switch for person badges. The field and statuses that put a badge on a card: the board's own `Status` column or an issue field. The first status drives the number on the icon. Below, optional names and colours: everyone gets their GitHub first name and an automatic colour; pick a login to change it. My cards uses the same field and statuses, even with badges off. | on, Status, In progress |
+| **Card colours** | A switch for all card colours. Then a switch and a colour for Customer issues and for P0 issues, and **+ Add rule** for your own rules. A card counts as a customer issue if its Customer field is filled in, or it has the label set under **Advanced**. | on, orange and red, no rules |
+| **Copy link** | A switch for the copy button. | on |
 
-The status field is at the top of **Who holds each card**. The Customer and Priority field names and an extra filter in the board's own syntax are under **Advanced** in each section.
+The status field is at the top of **Who's on it**. The Customer and Priority field names and an extra filter in the board's own syntax are under **Advanced** in each section.
 
 Boxes for field names, statuses, priorities, labels, repositories, logins and your own rules offer a dropdown of what your board uses, so you pick names instead of typing them. You can still type anything.
 

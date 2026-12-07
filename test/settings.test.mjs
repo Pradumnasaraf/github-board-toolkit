@@ -71,6 +71,25 @@ describe("settings defaults", () => {
     assert.equal(s.basketFilter, "");
   });
 
+  test("all three features are on by default", async () => {
+    const { context } = loadServiceWorker({ storage: {} });
+    assert.deepEqual(plain((await context.getSettings()).features), { badges: true, copy: true });
+  });
+
+  test("Card colours off clears every colour, including your own rules", async () => {
+    const { context } = loadServiceWorker({ storage: { coloursOn: false, customerLabel: "kind/customer-request", highlights: [{ target: "Label", value: "kind/bug" }] } });
+    const s = plain(await context.getSettings());
+    assert.equal(s.customerField, "");
+    assert.equal(s.customerLabel, "");
+    assert.equal(s.criticalPriority, "");
+    assert.deepEqual(s.rules, []);
+  });
+
+  test("badges and the copy button can be switched off", async () => {
+    const { context } = loadServiceWorker({ storage: { badgesOn: false, copyOn: false } });
+    assert.deepEqual(plain((await context.getSettings()).features), { badges: false, copy: false });
+  });
+
   test("switching a highlight off clears its fields", async () => {
     const { context } = loadServiceWorker({ storage: { customerOn: false, criticalOn: false } });
     const s = plain(await context.getSettings());

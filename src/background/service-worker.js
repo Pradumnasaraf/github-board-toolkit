@@ -70,8 +70,11 @@ function basketFilter(s) {
 }
 
 async function getSettings() {
-  const s = await api.storage.local.get(["token", "field", "statuses", "project", "basketFilter", "hiddenRepos", "basketExtra", "names", "customerField", "customerLabel", "priorityField", "criticalPriority", "customerColor", "criticalColor", "customerOn", "criticalOn", "highlights"]);
+  const s = await api.storage.local.get(["token", "field", "statuses", "project", "basketFilter", "hiddenRepos", "basketExtra", "names", "customerField", "customerLabel", "priorityField", "criticalPriority", "customerColor", "criticalColor", "customerOn", "criticalOn", "highlights", "badgesOn", "coloursOn", "copyOn"]);
   const [owner, number] = String(s.project || DEFAULTS.project).split("/");
+  // Card colours off works like every colour switched off, on the board and in My cards.
+  const colours = s.coloursOn ?? DEFAULTS.coloursOn;
+  const on = (key) => colours && (s[key] ?? DEFAULTS[key]);
   return {
     token: (s.token || "").trim(),
     field: (s.field || DEFAULTS.field).trim(),
@@ -80,13 +83,14 @@ async function getSettings() {
     number: parseInt(number, 10),
     basketFilter: basketFilter(s),
     names: parseNames(s.names ?? DEFAULTS.names),
-    // A switched-off highlight behaves exactly like an empty field name.
-    customerField: (s.customerOn ?? DEFAULTS.customerOn) ? (s.customerField ?? DEFAULTS.customerField).trim() : "",
-    customerLabel: (s.customerOn ?? DEFAULTS.customerOn) ? (s.customerLabel ?? DEFAULTS.customerLabel).trim() : "",
-    priorityField: (s.criticalOn ?? DEFAULTS.criticalOn) ? (s.priorityField ?? DEFAULTS.priorityField).trim() : "",
-    criticalPriority: (s.criticalOn ?? DEFAULTS.criticalOn) ? (s.criticalPriority ?? DEFAULTS.criticalPriority).trim() : "",
+    // A switched-off colour behaves exactly like an empty field name.
+    customerField: on("customerOn") ? (s.customerField ?? DEFAULTS.customerField).trim() : "",
+    customerLabel: on("customerOn") ? (s.customerLabel ?? DEFAULTS.customerLabel).trim() : "",
+    priorityField: on("criticalOn") ? (s.priorityField ?? DEFAULTS.priorityField).trim() : "",
+    criticalPriority: on("criticalOn") ? (s.criticalPriority ?? DEFAULTS.criticalPriority).trim() : "",
     colors: { customer: s.customerColor || DEFAULTS.customerColor, critical: s.criticalColor || DEFAULTS.criticalColor },
-    rules: parseRules(s.highlights ?? DEFAULTS.highlights),
+    rules: colours ? parseRules(s.highlights ?? DEFAULTS.highlights) : [],
+    features: { badges: s.badgesOn ?? DEFAULTS.badgesOn, copy: s.copyOn ?? DEFAULTS.copyOn },
   };
 }
 
@@ -232,9 +236,9 @@ async function lookup(keys) {
   const settings = await getSettings();
   if (!settings.token) return { error: "no-token" };
   try {
-    return { result: await lookupCards(keys, settings), statuses: settings.statuses, names: settings.names, colors: settings.colors };
+    return { result: await lookupCards(keys, settings), statuses: settings.statuses, names: settings.names, colors: settings.colors, features: settings.features };
   } catch (e) {
-    return { error: String(e.message || e), result: {}, statuses: settings.statuses, names: settings.names };
+    return { error: String(e.message || e), result: {}, statuses: settings.statuses, names: settings.names, features: settings.features };
   }
 }
 
