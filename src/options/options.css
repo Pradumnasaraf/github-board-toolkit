@@ -1,5 +1,17 @@
 * { box-sizing: border-box; }
 
+/* Design tokens for this page. Colours and fonts come from src/shared/theme.css. Every box, the
+   select, the tag box and buttons share one height, radius and focus ring. */
+:root {
+  --control-h: 38px;
+  --control-radius: 9px;
+  --control-pad: 12px;
+  --control-font: 13.5px;
+  --focus-ring: 0 0 0 3px var(--accent-ring);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238a8a93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  --gap: 14px;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -72,13 +84,13 @@ code {
 .panel:nth-child(3) { animation-delay: 80ms; }
 .panel:nth-child(4) { animation-delay: 120ms; }
 .panel.attention { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
-.panel-head { position: relative; margin-bottom: 16px; }
+.panel-head { margin-bottom: 16px; }
 .panel-head h2 { margin: 0; font-size: 15.5px; font-weight: 650; letter-spacing: -0.01em; }
 .panel-head p { margin: 4px 0 0; color: var(--text-2); font-size: 13px; }
+.head-row { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
 .step {
-  position: absolute;
-  top: 1px;
-  right: 0;
+  display: block;
+  margin-bottom: 4px;
   color: var(--text-3);
   font: 600 11px var(--font-mono);
   letter-spacing: 0.08em;
@@ -90,20 +102,36 @@ code {
 .optional { margin-left: 4px; color: var(--text-3); font-weight: 500; }
 .input-group { display: flex; gap: 8px; }
 
-input[type="text"], input[type="password"], textarea, .tags {
+input[type="text"], input[type="password"], textarea, select, .tags {
   width: 100%;
-  padding: 9px 12px;
+  min-height: var(--control-h);
+  padding: 0 var(--control-pad);
   border: 1px solid var(--border-strong);
-  border-radius: 9px;
-  background: var(--bg);
+  border-radius: var(--control-radius);
+  background-color: var(--bg);
   color: var(--text);
-  font: 13.5px var(--font-sans);
+  font: var(--control-font) var(--font-sans);
   outline: none;
-  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease), opacity 0.2s var(--ease);
 }
+textarea { padding: 9px var(--control-pad); }
+/* One arrow for every box that opens a list: dropdown boxes and the select. */
+select, input[data-options] {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 32px;
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px;
+  cursor: pointer;
+}
+input[data-options] { cursor: text; }
+input:disabled, select:disabled { opacity: 0.5; cursor: not-allowed; }
+select option { background: var(--surface); color: var(--text); }
 input#token, textarea { font-family: var(--font-mono); font-size: 12.5px; }
 textarea { resize: vertical; min-height: 64px; line-height: 1.5; }
-input:focus, textarea:focus, .tags:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+input:focus, textarea:focus, select:focus, .tags:focus-within { border-color: var(--accent); box-shadow: var(--focus-ring); }
 ::placeholder { color: var(--text-3); }
 
 .help { margin: 6px 0 0; color: var(--text-2); font-size: 12.5px; }
@@ -112,8 +140,8 @@ input:focus, textarea:focus, .tags:focus-within { border-color: var(--accent); b
 .result.err, #save-result.err { color: var(--red); }
 
 /* Tag input --------------------------------------------------------------------------------- */
-.tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px; cursor: text; }
-.tags input { flex: 1 1 160px; min-width: 140px; padding: 4px 6px; border: 0; background: transparent; box-shadow: none; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 5px 6px; cursor: text; }
+.tags input { flex: 1 1 160px; min-width: 140px; min-height: 26px; padding: 0 6px; border: 0; background-color: transparent; box-shadow: none; }
 .tags input:focus { box-shadow: none; }
 .tag {
   display: inline-flex;
@@ -151,9 +179,13 @@ input:focus, textarea:focus, .tags:focus-within { border-color: var(--accent); b
 /* Buttons ----------------------------------------------------------------------------------- */
 .btn {
   flex: none;
-  padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--control-h);
+  padding: 0 14px;
   border: 1px solid var(--border-strong);
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   background: var(--surface);
   color: var(--text);
   font: 600 13px var(--font-sans);
@@ -162,7 +194,7 @@ input:focus, textarea:focus, .tags:focus-within { border-color: var(--accent); b
 }
 .btn:hover { background: var(--surface-hover); }
 .btn:active { transform: scale(0.97); }
-.btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); }
+.btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .btn.ghost { border-color: transparent; background: transparent; color: var(--text-2); }
 .btn.ghost:hover { background: var(--surface-hover); color: var(--text); }
 .btn.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
@@ -191,7 +223,7 @@ input:focus, textarea:focus, .tags:focus-within { border-color: var(--accent); b
 @keyframes pop { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
 .result:empty { display: none; }
 
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--gap); }
 @media (max-width: 560px) { .pair { grid-template-columns: 1fr; } }
 
 /* Colour swatch: a round button that opens the native colour picker. */
@@ -234,8 +266,11 @@ input:focus, textarea:focus, .tags:focus-within { border-color: var(--accent); b
 }
 .icon-x {
   flex: none;
+  display: grid;
+  place-items: center;
   width: 28px;
   height: 28px;
+  padding: 0;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -245,19 +280,21 @@ input:focus, textarea:focus, .tags:focus-within { border-color: var(--accent); b
   cursor: pointer;
 }
 .icon-x:hover { background: var(--surface-hover); color: var(--red); }
+.icon-x:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .btn.add { margin-top: 12px; }
 
-/* Your own highlights: [colour] [label or field] [is / is not] [value] [x], then tag text and preview. */
-.sub-block { padding: 12px 0; border-top: 1px solid var(--border); }
-.rules-block .help { margin-top: 0; }
-.sub-block { margin-top: 16px; padding-bottom: 0; }
-.rules-block .sub, .sub-block .sub { display: block; font-size: 13.5px; font-weight: 600; }
-.rules-block .help, .sub-block .help { margin: 2px 0 12px; }
+/* Sub-blocks inside a section (Names and colours) and the rules list. */
+.sub-block { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.sub-block .sub { display: block; font-size: 13.5px; font-weight: 600; }
+.sub-block .help { margin: 2px 0 12px; }
+.rules-block .help { margin: 0 0 12px; }
+
+/* A rule: [colour] [label or field] [how it matches] [value] [x], then tag text and preview. */
 .rules { display: grid; gap: 10px; }
 .rules:empty + .add { margin-top: 0; }
 .rule {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 128px minmax(0, 1.2fr) 28px;
+  grid-template-columns: 28px minmax(0, 1fr) 136px minmax(0, 1.2fr) 28px;
   align-items: center;
   gap: 8px 10px;
   padding-bottom: 10px;
@@ -268,40 +305,16 @@ input:focus, textarea:focus, .tags:focus-within { border-color: var(--accent); b
 .rule .icon-x { grid-column: 5; grid-row: 1; }
 .rule.invalid .r-target, .rule.invalid .r-value { border-color: var(--red); }
 .rule .r-text { grid-column: 2 / span 2; }
-.rule .chip-preview { grid-column: 4; justify-self: start; max-width: 100%; }
-.r-value:disabled { opacity: 0.55; cursor: not-allowed; }
-.r-op {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 100%;
-  padding: 9px 28px 9px 12px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238a8a93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  background-size: 14px;
-  border: 1px solid var(--border-strong);
-  border-radius: 9px;
-  background-color: var(--bg);
-  color: var(--text);
-  font: 13.5px var(--font-sans);
-  outline: none;
-  cursor: pointer;
-}
-.r-op:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
 .rule .chip-preview {
+  grid-column: 4;
+  justify-self: start;
+  max-width: 100%;
   background: color-mix(in srgb, var(--swatch, #999) 16%, var(--surface));
   color: color-mix(in srgb, var(--swatch, #999) 65%, var(--text));
   box-shadow: inset 0 0 0 1px var(--swatch, #999);
 }
 
-/* Highlight rows: swatch, text, switch */
-.toggle-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--border); }
-.toggle-row:first-of-type { border-top: 0; padding-top: 0; }
-.toggle-text { flex: 1; display: flex; flex-direction: column; }
-.toggle-text strong { font-size: 13.5px; font-weight: 600; }
-.toggle-text small { color: var(--text-2); font-size: 12.5px; }
-.toggle-row.off .swatch, .toggle-row.off .toggle-text { opacity: 0.45; }
-
+/* Switch: one size everywhere, green when on, the same focus ring as every control. */
 .switch { position: relative; flex: none; width: 40px; height: 24px; cursor: pointer; }
 .switch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
 .switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--border-strong); transition: background 0.2s var(--ease); }
@@ -319,14 +332,35 @@ input:focus, textarea:focus, .tags:focus-within { border-color: var(--accent); b
 }
 .switch input:checked + span { background: var(--green); }
 .switch input:checked + span::after { transform: translateX(16px); }
-.switch input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent-ring); }
+.switch input:focus-visible + span { box-shadow: var(--focus-ring); }
+.switch:hover span { filter: brightness(0.96); }
 
-.advanced { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
-.advanced summary { color: var(--text-2); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+/* Advanced fold: the same arrow as the dropdowns, turning when it opens. */
+.advanced { margin-top: var(--gap); padding-top: 12px; border-top: 1px solid var(--border); }
+.advanced summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.advanced summary::-webkit-details-marker { display: none; }
+.advanced summary::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: var(--chevron) center / 14px no-repeat;
+  transform: rotate(-90deg);
+  transition: transform 0.2s var(--ease);
+}
+.advanced[open] summary::before { transform: none; }
 .advanced summary:hover { color: var(--text); }
+.advanced summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
-/* Space between a tag box and what follows, and the inputs inside the board pair. */
-#status-tags + .advanced, .field + .advanced { margin-top: 14px; }
 @media (max-width: 560px) {
   .people-head { display: none; }
   .person { grid-template-columns: 28px 1fr 28px; }
@@ -338,15 +372,7 @@ input:focus, textarea:focus, .tags:focus-within { border-color: var(--accent); b
   .person .chip-preview { display: none; }
 }
 
-/* Dropdown on boxes with choices from the board. */
-input[data-options] {
-  padding-right: 30px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238a8a93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  background-size: 14px;
-}
-.tags input[data-options] { padding-right: 24px; background-position: right 4px center; }
+/* The dropdown list under a box with choices from the board. */
 .suggest {
   position: absolute;
   z-index: 50;
@@ -356,9 +382,9 @@ input[data-options] {
   overflow-y: auto;
   list-style: none;
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--control-radius);
   background: var(--surface);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  box-shadow: var(--shadow-2);
 }
 .suggest[hidden] { display: none; }
 .suggest-item {
@@ -374,8 +400,6 @@ input[data-options] {
 .suggest-item:hover, .suggest-item[aria-selected="true"] { background: var(--surface-hover); }
 .suggest-note { padding: 6px 10px; font-size: 12.5px; color: var(--text-2); }
 
-/* Feature switch at the top of a section; a switched-off section dims but stays editable. */
-.toggle-row.feature-switch { padding: 0 0 14px; margin-bottom: 14px; border-top: 0; border-bottom: 1px solid var(--border); }
-.feature:not(:has(.feature-body)) .toggle-row.feature-switch { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
+/* A switched-off section dims but stays editable. */
 .feature-body { transition: opacity 0.2s var(--ease); }
 .feature.off .feature-body { opacity: 0.45; }
