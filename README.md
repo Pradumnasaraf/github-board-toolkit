@@ -37,7 +37,7 @@ Each feature has its own switch in the settings.
 
 ### Firefox
 
-Run `npm install && npm run build`, then load `dist/qa-github-toolkit-<version>-firefox.zip` from `about:debugging#/runtime/this-firefox`. Firefox 142 or newer. The settings page asks once for access to github.com.
+Run `npm install && npm run build`, then load `dist/github-board-toolkit-<version>-firefox.zip` from `about:debugging#/runtime/this-firefox`. Firefox 142 or newer. The settings page asks once for access to github.com.
 
 ## Set up (one minute)
 
