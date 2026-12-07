@@ -1,5 +1,5 @@
 {
-  "name": "qa-github-toolkit",
+  "name": "github-board-toolkit",
   "version": "1.2.0",
   "private": true,
   "description": "Tooling for the GitHub Board Toolkit browser extension. The extension itself has no build step and no runtime dependencies.",

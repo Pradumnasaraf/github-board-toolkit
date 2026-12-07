@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(root, "dist");
 const COPY = ["src", "assets", "LICENSE", "PRIVACY.md"];
+// The add-on ID keeps the old name: Firefox knows an add-on by its ID, so changing it would turn an
+// update into a different add-on and existing installs would lose their settings.
 const FIREFOX = { id: "qa-github-toolkit@pradumnasaraf.github.io", minVersion: "142.0" };
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
@@ -61,7 +63,7 @@ for (const [target, m] of Object.entries(targets)) {
     console.log(`built ${path.relative(root, dir)}`);
     continue;
   }
-  const zip = path.join(dist, `qa-github-toolkit-${manifest.version}-${target}.zip`);
+  const zip = path.join(dist, `github-board-toolkit-${manifest.version}-${target}.zip`);
   fs.rmSync(zip, { force: true });
   execFileSync("zip", ["-qrX", zip, "."], { cwd: dir });
   console.log(`built ${path.relative(root, zip)}`);
