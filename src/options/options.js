@@ -160,6 +160,36 @@ function parsePeople(raw) {
   return out;
 }
 
+// Same palette and hash as personColor in src/content/board-badges.js, so a preview matches the board.
+const AUTO_COLORS = ["#a78bfa", "#fb923c", "#2dd4bf", "#facc15", "#f87171", "#818cf8", "#4ade80"];
+function autoColor(login) {
+  let h = 0;
+  for (const c of login.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return AUTO_COLORS[h % AUTO_COLORS.length];
+}
+
+// Rows for people on the board who are not in the list yet. They are suggestions: not saved until changed.
+function addBoardPeople() {
+  ui.people.querySelectorAll(".person.auto").forEach((row) => row.remove());
+  const listed = new Set([...ui.people.querySelectorAll(".p-login")].map((i) => i.value.trim().replace(/^@/, "").toLowerCase()));
+  for (const p of board?.people || []) {
+    if (listed.has(p.login.toLowerCase())) continue;
+    const row = addPersonRow({ login: p.login, name: p.name || p.login, color: autoColor(p.login) });
+    row.classList.add("auto");
+    row.title = "From your board. Change it to keep your version.";
+  }
+}
+
+// "Badges appear when someone sets QA Status to In progress or Waiting for clarification."
+function updateTriggerLine() {
+  const field = ui.field.value.trim() || DEFAULTS.field;
+  const statuses = [...$("status-tags").querySelectorAll(".tag > span:first-child")].map((t) => t.textContent);
+  const list = statuses.length > 1 ? `${statuses.slice(0, -1).join(", ")} or ${statuses[statuses.length - 1]}` : statuses[0] || "one of the statuses above";
+  $("trigger-line").textContent = `Badges appear when someone sets ${field} to ${list}.`;
+}
+ui.field.addEventListener("input", updateTriggerLine);
+new MutationObserver(updateTriggerLine).observe($("status-tags"), { childList: true });
+
 function addPersonRow(person = {}) {
   const row = $("person-tpl").content.firstElementChild.cloneNode(true);
   const login = row.querySelector(".p-login");
@@ -174,7 +204,13 @@ function addPersonRow(person = {}) {
     row.style.setProperty("--swatch", color.value);
     preview.textContent = name.value.trim() || login.value.trim() || "Name";
   };
-  for (const el of [login, name, color]) el.addEventListener("input", sync);
+  for (const el of [login, name, color]) {
+    el.addEventListener("input", sync);
+    el.addEventListener("input", () => {
+      row.classList.remove("auto");
+      row.removeAttribute("title");
+    });
+  }
   row.querySelector(".icon-x").addEventListener("click", () => row.remove());
   ui.people.append(row);
   sync();
@@ -182,7 +218,7 @@ function addPersonRow(person = {}) {
 }
 
 function serializePeople() {
-  return [...ui.people.querySelectorAll(".person")]
+  return [...ui.people.querySelectorAll(".person:not(.auto)")]
     .map((row) => {
       const login = row.querySelector(".p-login").value.trim().replace(/^@/, "");
       const name = row.querySelector(".p-name").value.trim();
@@ -292,6 +328,7 @@ function loadBoard() {
     board = res || null;
     boardError = res?.error || "";
     boardState = res?.error ? "error" : res && (res.labels?.length || Object.keys(res.fields || {}).length) ? "ready" : "empty";
+    if (boardState === "ready") addBoardPeople();
     if (openBox) render();
   });
 }
@@ -468,6 +505,7 @@ function fill(s) {
 
   ui.people.replaceChildren();
   for (const person of parsePeople(s.names ?? DEFAULTS.names)) addPersonRow(person);
+  if (boardState === "ready") addBoardPeople();
   ui.rules.replaceChildren();
   for (const rule of Array.isArray(s.highlights) ? s.highlights : DEFAULTS.highlights) {
     if (rule && typeof rule === "object") addRuleRow(rule);
@@ -479,6 +517,7 @@ function fill(s) {
   ui.criticalColor.value = s.criticalColor || DEFAULTS.criticalColor;
   for (const k of ["customerField", "customerLabel", "priorityField", "criticalPriority"]) ui[k].value = s[k] ?? DEFAULTS[k];
   syncHighlights();
+  updateTriggerLine();
 }
 
 $("save").addEventListener("click", async () => {

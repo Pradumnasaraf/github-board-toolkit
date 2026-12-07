@@ -22,7 +22,7 @@ describe("who set the status", () => {
         event("Stage", "Done", "carol", "2026-12-03T10:00:00Z"),
       ],
     });
-    assert.deepEqual(summarize(i), { status: "In progress", login: "bob", at: "2026-12-02T10:00:00Z", customer: null, critical: null, tags: [] });
+    assert.deepEqual(summarize(i), { status: "In progress", login: "bob", name: null, at: "2026-12-02T10:00:00Z", customer: null, critical: null, tags: [] });
   });
 
   test("a first value set through IssueFieldAddedEvent counts", () => {
@@ -38,6 +38,14 @@ describe("who set the status", () => {
   test("no event for the field means no status", () => {
     const i = issue({ events: [event("Stage", "Done", "carol", "2026-12-03T10:00:00Z")] });
     assert.equal(summarize(i).status, null);
+  });
+});
+
+describe("who set the status: name", () => {
+  test("the first word of the GitHub name comes along for the badge", () => {
+    const e = event("QA Status", "In progress", "samlee", "2026-12-02T10:00:00Z");
+    e.actor.name = "Sam Lee";
+    assert.equal(summarize(issue({ events: [e] })).name, "Sam");
   });
 });
 

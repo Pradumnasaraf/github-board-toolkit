@@ -112,8 +112,8 @@ issueFieldValues(first: 30) { nodes {
   ... on IssueFieldTextValue { value field { ... on IssueFieldText { name } } }
 } }
 timelineItems(last: 100, itemTypes: [ISSUE_FIELD_CHANGED_EVENT, ISSUE_FIELD_ADDED_EVENT]) { nodes {
-  ... on IssueFieldChangedEvent { createdAt newValue actor { login } issueField { ... on IssueFieldSingleSelect { name } } }
-  ... on IssueFieldAddedEvent { createdAt value actor { login } issueField { ... on IssueFieldSingleSelect { name } } }
+  ... on IssueFieldChangedEvent { createdAt newValue actor { login ... on User { name } } issueField { ... on IssueFieldSingleSelect { name } } }
+  ... on IssueFieldAddedEvent { createdAt value actor { login ... on User { name } } issueField { ... on IssueFieldSingleSelect { name } } }
 } }`;
 
 // Owner, repository and number come from page links, so they go in as GraphQL variables, never into the query text.
@@ -134,7 +134,9 @@ function latestChange(nodes, field) {
   const events = (nodes || []).filter((n) => n?.issueField?.name?.toLowerCase() === field.toLowerCase());
   const last = events[events.length - 1];
   if (!last) return { status: null };
-  return { status: last.newValue ?? last.value ?? null, login: last.actor?.login ?? "ghost", at: last.createdAt };
+  // The first word of the GitHub profile name, for people the settings do not name.
+  const name = String(last.actor?.name || "").trim().split(/\s+/)[0] || null;
+  return { status: last.newValue ?? last.value ?? null, login: last.actor?.login ?? "ghost", name, at: last.createdAt };
 }
 
 // Who set the status, plus the highlight flags: the customer name (or true for a label-only match),
@@ -249,7 +251,7 @@ fragment items on ProjectV2 { url items(first: 100, after: $after, query: $q) {
 } }`;
 const ITEMS_QUERY = itemsQuery("title url state repository { nameWithOwner }");
 const SUGGEST_QUERY = itemsQuery(`repository { nameWithOwner }
-assignees(first: 10) { nodes { login } }
+assignees(first: 10) { nodes { login name } }
 labels(first: 30) { nodes { name } }
 issueFieldValues(first: 30) { nodes {
   ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } }
@@ -339,18 +341,20 @@ async function basket(force = false) {
 
 async function suggestions() {
   const settings = await getSettings();
-  const empty = { labels: [], fields: {}, repos: [], logins: [] };
+  const empty = { labels: [], fields: {}, repos: [], logins: [], people: [] };
   if (!settings.token || !settings.owner || !Number.isInteger(settings.number)) return empty;
   try {
     const { items } = await projectItems(settings, "", SUGGEST_QUERY);
     const labels = new Map();
     const fields = new Map(); // lower-case name -> { name, values: Map }
     const repos = new Set();
-    const logins = new Map();
+    const logins = new Map(); // lower-case login -> { login, name }
     for (const it of items) {
       if (it.repository?.nameWithOwner) repos.add(it.repository.nameWithOwner);
       for (const l of it.labels?.nodes || []) if (l?.name && !labels.has(l.name.toLowerCase())) labels.set(l.name.toLowerCase(), l.name);
-      for (const a of it.assignees?.nodes || []) if (a?.login && !logins.has(a.login.toLowerCase())) logins.set(a.login.toLowerCase(), a.login);
+      for (const a of it.assignees?.nodes || []) {
+        if (a?.login && !logins.has(a.login.toLowerCase())) logins.set(a.login.toLowerCase(), { login: a.login, name: String(a.name || "").trim().split(/\s+/)[0] });
+      }
       for (const v of it.issueFieldValues?.nodes || []) {
         const name = v?.field?.name;
         const value = String(v?.name ?? v?.value ?? "").trim();
@@ -361,7 +365,8 @@ async function suggestions() {
       }
     }
     const sorted = (list) => [...list].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    const out = { labels: sorted(labels.values()), fields: {}, repos: sorted(repos), logins: sorted(logins.values()) };
+    const people = [...logins.values()].sort((a, b) => a.login.localeCompare(b.login));
+    const out = { labels: sorted(labels.values()), fields: {}, repos: sorted(repos), logins: people.map((p) => p.login), people };
     for (const f of fields.values()) out.fields[f.name] = sorted(f.values.values());
     return out;
   } catch (e) {

@@ -55,12 +55,12 @@ Run `npm install && npm run build`, then load `dist/qa-github-toolkit-<version>-
 | Section | What you set | Default |
 |---|---|---|
 | **Connect GitHub** | Your token. **Connect** checks it and saves it. | none |
-| **Your board** | Organization and board number. Paste the board link into either box to fill both. Repositories to leave out of your basket, as chips. | kestra-io/15 |
-| **Statuses** | Which statuses mean someone holds a card. The first one drives the number on the icon. | In progress, Waiting for clarification |
-| **Names and colours** | Optional. The name and colour a person's badge shows. Everyone gets a badge either way. | none |
+| **Your board** | Organization and board number. Paste the board link into either box to fill both. Under **Advanced**, repositories to leave out of your basket. | kestra-io/15 |
+| **Statuses** | Which field and which of its statuses mean someone holds a card. The first one drives the number on the icon. | In progress, Waiting for clarification |
+| **Names and colours** | The name and colour a person's badge shows. People assigned on the board are listed automatically with their GitHub first name; change one to keep it. | GitHub first name, automatic colour |
 | **Card colours** | A switch and a colour for Customer issues and for P0 issues. A card counts as a customer issue if its Customer field is filled in or it has the `kind/customer-request` label. Below them, **+ Add rule** adds your own rules. | both on, orange and red, no rules |
 
-Field names (`QA Status`, `Customer`, `Priority`) and an extra filter in the board's own syntax are under **Advanced** in each section.
+The status field is at the top of **Statuses**. The Customer and Priority field names and an extra filter in the board's own syntax are under **Advanced** in each section.
 
 Boxes for field names, statuses, priorities, labels, repositories, logins and your own rules offer a dropdown of what your board uses, so you pick names instead of typing them. You can still type anything.
 

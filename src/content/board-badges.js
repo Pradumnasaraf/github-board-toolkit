@@ -167,7 +167,7 @@ function render(card, anchor, link, info, statuses, names) {
   if (link && anchor !== link) ensureCopyButton(anchor, link.href.split(/[?#]/)[0]);
   const idx = info ? statuses.findIndex((s) => s.toLowerCase() === String(info.status).toLowerCase()) : -1;
   const cls = idx === 0 ? "qgt-primary" : idx > 0 ? "qgt-secondary" : "";
-  const who = cls ? names[info.login.toLowerCase()]?.name || info.login : "";
+  const who = cls ? names[info.login.toLowerCase()]?.name || info.name || info.login : "";
   const color = cls ? personColor(info.login, names) : "";
   const customer = info?.customer || null;
   const critical = info?.critical || null;

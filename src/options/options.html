@@ -61,15 +61,15 @@
           <input id="board" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" placeholder="7">
         </label>
       </div>
-      <div class="field">
-        <span class="label" id="repos-label">Hide these repositories</span>
-        <div class="tags" id="repo-tags" role="list" aria-labelledby="repos-label">
-          <input id="repo-input" data-options="repo" type="text" spellcheck="false" autocomplete="off" placeholder="Add a repository" aria-labelledby="repos-label">
-        </div>
-        <p class="help">Cards from these repositories never show up in your basket.</p>
-      </div>
       <details class="advanced">
         <summary>Advanced</summary>
+        <div class="field">
+          <span class="label" id="repos-label">Hide these repositories</span>
+          <div class="tags" id="repo-tags" role="list" aria-labelledby="repos-label">
+            <input id="repo-input" data-options="repo" type="text" spellcheck="false" autocomplete="off" placeholder="Add a repository" aria-labelledby="repos-label">
+          </div>
+          <p class="help">Cards from these repositories never show up in your basket.</p>
+        </div>
         <label class="field">
           <span class="label">Extra filter</span>
           <input id="extra-filter" type="text" spellcheck="false" autocomplete="off" placeholder="label:bug">
@@ -82,25 +82,26 @@
       <div class="panel-head">
         <span class="step">03</span>
         <h2>Statuses</h2>
-        <p>Which statuses mean someone is holding a card. The first one also drives the number on the toolbar icon.</p>
+        <p>Which field, and which of its values, mean someone is holding a card. The first status also drives the number on the toolbar icon.</p>
       </div>
-      <div class="tags" id="status-tags" role="list" aria-label="Statuses">
-        <input id="status-input" data-options="status" type="text" spellcheck="false" autocomplete="off" placeholder="Add a status" aria-label="Add a status">
+      <label class="field">
+        <span class="label">Field</span>
+        <input id="field" data-options="field" type="text" spellcheck="false" autocomplete="off" placeholder="QA Status">
+      </label>
+      <div class="field">
+        <span class="label" id="statuses-label">Statuses</span>
+        <div class="tags" id="status-tags" role="list" aria-labelledby="statuses-label">
+          <input id="status-input" data-options="status" type="text" spellcheck="false" autocomplete="off" placeholder="Add a status" aria-labelledby="statuses-label">
+        </div>
       </div>
-      <details class="advanced">
-        <summary>Advanced</summary>
-        <label class="field">
-          <span class="label">Status field name</span>
-          <input id="field" data-options="field" type="text" spellcheck="false" autocomplete="off" placeholder="QA Status">
-        </label>
-      </details>
     </section>
 
     <section class="panel">
       <div class="panel-head">
         <span class="step">04</span>
         <h2>Names and colours</h2>
-        <p>Optional. Choose the name and colour someone's badge shows. Everyone gets a badge either way; people not listed show their GitHub login and an automatic colour.</p>
+        <p>The name and colour on someone's badge. <span id="trigger-line"></span></p>
+        <p class="help">People assigned on your board are listed automatically with their GitHub first name and colour. Change one to keep your version.</p>
       </div>
       <div class="people-head" aria-hidden="true"><span></span><span>GitHub login</span><span>Shown as</span><span>Preview</span><span></span></div>
       <div class="people" id="people" role="list"></div>

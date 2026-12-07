@@ -217,6 +217,9 @@ input:focus, textarea:focus, .tags:focus-within { border-color: var(--accent); b
 .person input[type="text"] { min-width: 0; }
 .people:empty + .add { margin-top: 0; }
 .person .p-login { font-family: var(--font-mono); font-size: 12.5px; }
+/* People suggested from the board: lighter until changed, and nothing to remove. */
+.person.auto input[type="text"] { border-style: dashed; color: var(--text-2); }
+.person.auto .icon-x { visibility: hidden; }
 .chip-preview {
   justify-self: start;
   max-width: 110px;

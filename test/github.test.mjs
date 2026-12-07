@@ -198,7 +198,7 @@ describe("suggestions for the settings", () => {
         number: 1,
         repository: { nameWithOwner: repo },
         labels: { nodes: labels.map((name) => ({ name })) },
-        assignees: { nodes: logins.map((login) => ({ login })) },
+        assignees: { nodes: logins.map((login) => ({ login, name: login === "sam" ? "Sam Lee" : null })) },
         issueFieldValues: { nodes: fields },
       },
     });
@@ -214,6 +214,7 @@ describe("suggestions for the settings", () => {
     assert.deepEqual(res.fields, { Priority: ["P1: Must Have"], Version: ["2.2", "2.10"], Customer: ["Globex"] });
     assert.deepEqual(res.repos, ["acme-labs/api", "acme-labs/web"]);
     assert.deepEqual(res.logins, ["alex", "sam"]);
+    assert.deepEqual(res.people, [{ login: "alex", name: "" }, { login: "sam", name: "Sam" }]);
   });
 
   test("without a board there is nothing to suggest and no GitHub call", async () => {
