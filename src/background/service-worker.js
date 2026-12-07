@@ -483,8 +483,9 @@ async function applyCardsSwitch() {
 }
 
 api.action.onClicked.addListener(() => api.runtime.openOptionsPage());
-api.runtime.onInstalled.addListener(applyCardsSwitch);
-api.runtime.onStartup.addListener(applyCardsSwitch);
+// Applied every time the worker starts, not only on install or browser start, so the icon always
+// matches the saved switch.
+applyCardsSwitch();
 api.alarms.onAlarm.addListener((a) => { if (a.name === ALARM) basket(true); });
 // One Save writes and removes several keys; the refresh waits a moment so it runs once.
 let refreshTimer = null;

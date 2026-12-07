@@ -143,8 +143,12 @@ async function load(force = false) {
 refreshBtn.addEventListener("click", () => load(true));
 $("settings").addEventListener("click", openSettings);
 
-// Paint the last snapshot at once, then refresh in place.
-api.runtime.sendMessage({ type: "basketSnapshot" })
-  .then((snap) => { if (snap && !snap.error) render(snap); })
-  .catch(() => {})
-  .finally(() => load());
+// With My cards off the icon should open the settings. If this popup still opens (the switch was
+// changed a moment ago), it does that itself. Otherwise: paint the last snapshot, then refresh.
+api.storage.local.get("cardsOn").then(({ cardsOn }) => {
+  if ((cardsOn ?? QGT_DEFAULTS.cardsOn) === false) return openSettings();
+  api.runtime.sendMessage({ type: "basketSnapshot" })
+    .then((snap) => { if (snap && !snap.error) render(snap); })
+    .catch(() => {})
+    .finally(() => load());
+});
