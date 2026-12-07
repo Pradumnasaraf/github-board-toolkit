@@ -101,6 +101,22 @@ describe("card colour rules", () => {
     assert.deepEqual(tagsOf(issue({ labels: ["Kind/Customer-Request"] }), [customer, label]).map((t) => t.text), ["Customer"]);
   });
 
+  test("Show value adds the card's value to an is rule, and can be turned off for has any value", () => {
+    const named = { target: "Customer", op: "is", value: "Globex", text: "Key account", color: "#0ea5e9", showValue: true };
+    assert.equal(tagsOf(issue({ fields: { Customer: { text: "globex" } } }), [named])[0].text, "Key account · globex");
+    const quiet = { ...customer, showValue: false };
+    assert.equal(tagsOf(issue({ fields: { Customer: { text: "Globex" } } }), [quiet])[0].text, "Customer");
+  });
+
+  test("Show value is on by default for has any value only, and never for labels", () => {
+    const list = JSON.parse(JSON.stringify(context.parseRules([
+      { target: "Customer", op: "any" },
+      { target: "Customer", op: "is", value: "Globex" },
+      { target: "Label", op: "is", value: "kind/bug", showValue: true },
+    ])));
+    assert.deepEqual(list.map((r) => r.showValue), [true, false, false]);
+  });
+
   test("a value is only attached for the chip it stands for", () => {
     const not = { target: "Priority", op: "not", value: "P2", color: "#14b8a6" };
     assert.deepEqual(tagsOf(issue({ fields: { Priority: "P1" } }), [not]), [{ text: "Not P2", color: "#14b8a6" }]);

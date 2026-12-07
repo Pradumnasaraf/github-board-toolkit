@@ -53,7 +53,7 @@ describe("settings defaults", () => {
   test("stored highlight rules reach the settings", async () => {
     const { context } = loadServiceWorker({ storage: { highlights: [{ target: "Decisions", op: "not", value: "Approved", text: "", color: "#0ea5e9" }] } });
     const s = plain(await context.getSettings());
-    assert.deepEqual(s.rules, [{ target: "field", field: "Decisions", op: "not", value: "Approved", text: "Not Approved", color: "#0ea5e9" }]);
+    assert.deepEqual(s.rules, [{ target: "field", field: "Decisions", op: "not", value: "Approved", text: "Not Approved", color: "#0ea5e9", showValue: false }]);
   });
 
   test("stored values win", async () => {

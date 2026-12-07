@@ -38,6 +38,7 @@ function parseNames(raw) {
 
 // Card colour rules from the settings: { target, op, value, text, color }.
 // target is "Label" or a field name. op: "is", "not", "starts" (starts with), "any" (has any value).
+// showValue adds the card's field value to the tag ("Customer · Globex"); it defaults to on for "any".
 // Rules saved before the three-part form kept one "match" string (a label, or "Field = value").
 const RULE_OPS = ["is", "not", "starts", "any"];
 function parseRules(raw) {
@@ -57,7 +58,8 @@ function parseRules(raw) {
     const isLabel = target.toLowerCase() === "label";
     const fallback = op === "any" ? (isLabel ? "Labelled" : target) : op === "not" ? `Not ${value}` : value;
     const text = (typeof r.text === "string" ? r.text.trim() : "") || fallback;
-    out.push({ target: isLabel ? "label" : "field", field: isLabel ? "" : target, op, value: op === "any" ? "" : value, text, color });
+    const showValue = !isLabel && (typeof r.showValue === "boolean" ? r.showValue : op === "any");
+    out.push({ target: isLabel ? "label" : "field", field: isLabel ? "" : target, op, value: op === "any" ? "" : value, text, color, showValue });
   }
   return out;
 }
@@ -175,7 +177,7 @@ function summarize(issue, settings) {
     // "is not" also matches an empty field or a missing label, like GitHub's -field:value filter.
     if (r.op === "not") hit = !hit;
     if (!hit) continue;
-    const text = r.op === "any" && shown ? `${r.text} · ${shown}` : r.text;
+    const text = r.showValue && shown ? `${r.text} · ${shown}` : r.text;
     // Two rules with the same tag and colour (a Customer field and a customer label) show once.
     if (tags.some((t) => t.color === r.color && t.text.split(" · ")[0] === r.text)) continue;
     tags.push({ text, color: r.color, ...(shown ? { value: shown } : {}) });

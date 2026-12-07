@@ -129,7 +129,7 @@
       </div>
       <div class="feature-body">
         <div class="rules-block">
-          <p class="help">Pick a label or a field. Labels and fields with fixed choices then take a value from the list. Free-text fields, like Customer, match any card where they are filled in, and the tag shows the card's value, like <code>Customer · Globex</code>. The first matching rule colours the border.</p>
+          <p class="help">Pick a label or a field. Labels and fields with fixed choices take a value from their list. Free-text fields, like Customer, match any value, or one you type. <em>Show value</em> adds the card's value to the tag, like <code>Customer · Globex</code>. The first matching rule colours the border.</p>
           <div class="rules" id="rules" role="list"></div>
           <button class="btn add" id="add-rule" type="button"><span aria-hidden="true">+</span> Add rule</button>
         </div>
@@ -143,6 +143,7 @@
             <input type="text" class="r-value" data-options="value" spellcheck="false" autocomplete="off" placeholder="Value" aria-label="Value">
             <button class="icon-x" type="button" aria-label="Remove rule">×</button>
             <input type="text" class="r-text" spellcheck="false" autocomplete="off" placeholder="Tag text (optional)" aria-label="Tag text">
+            <label class="check r-show"><input type="checkbox" class="r-show-value"><span>Show value</span></label>
             <span class="chip-preview" aria-hidden="true"></span>
           </div>
         </template>

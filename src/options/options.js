@@ -241,7 +241,7 @@ function ruleParts(rule) {
 
 // What the first box points at decides the rest of the row:
 // - a label or a fixed-choice field: "is" / "is not" and a value picked from its choices;
-// - a free-text field (like Customer): only "has any value", no value box; the tag shows the card's value;
+// - a free-text field (like Customer): "has any value", or "is" with a typed value (no list to pick from);
 // - unknown (board not loaded yet, or typed by hand): every way to match, so nothing is lost.
 const OP_LABELS = { is: "is", not: "is not", starts: "starts with", any: "has any value" };
 
@@ -255,7 +255,7 @@ function targetKind(name) {
 }
 
 function opsFor(kind, current) {
-  const ops = kind === "text" ? ["any"] : kind === "label" || kind === "select" ? ["is", "not"] : ["is", "not", "any"];
+  const ops = kind === "text" ? ["any", "is"] : kind === "label" || kind === "select" ? ["is", "not"] : ["is", "not", "any"];
   // A saved "starts with" rule keeps its choice until it can be turned into a plain value.
   if (current === "starts" && !ops.includes("starts")) ops.push("starts");
   return ops;
@@ -269,12 +269,16 @@ function addRuleRow(rule = {}) {
   const text = row.querySelector(".r-text");
   const color = row.querySelector(".r-color");
   const preview = row.querySelector(".chip-preview");
+  const show = row.querySelector(".r-show-value");
   const parts = ruleParts(rule);
   target.value = parts.target;
   value.value = parts.value;
   text.value = rule.text || "";
   color.value = rule.color || freeRuleColor();
   let wanted = parts.op;
+  // "Show value" follows the way to match until it is ticked or unticked by hand.
+  let showTouched = typeof rule.showValue === "boolean";
+  show.checked = showTouched ? rule.showValue : wanted === "any";
 
   const sync = () => {
     paintSwatch(color);
@@ -285,7 +289,10 @@ function addRuleRow(rule = {}) {
     if (any) value.value = "";
     const v = value.value.trim();
     const base = text.value.trim() || (any ? target.value.trim() : op.value === "not" && v ? `Not ${v}` : v);
-    preview.textContent = (any && base ? `${base} · …` : base) || "Tag";
+    const isLabel = targetKind(target.value) === "label";
+    row.querySelector(".r-show").hidden = isLabel || op.value === "not";
+    const withValue = show.checked && !isLabel && op.value !== "not";
+    preview.textContent = (withValue && base ? `${base} · ${any ? "…" : v || "…"}` : base) || "Tag";
   };
 
   // Rebuilds the middle box for what the first box points at, keeping the choice when it still fits.
@@ -309,6 +316,9 @@ function addRuleRow(rule = {}) {
     }));
     op.value = wanted;
     op.disabled = ops.length === 1;
+    // Free-text values are typed, not picked: no list and no arrow on the value box.
+    value.classList.toggle("plain", kind === "text");
+    if (!showTouched) show.checked = wanted === "any";
     sync();
   };
   row.refreshRule = refresh;
@@ -316,6 +326,11 @@ function addRuleRow(rule = {}) {
   for (const el of [op, value, text, color]) el.addEventListener("input", sync);
   op.addEventListener("change", () => {
     wanted = op.value;
+    if (!showTouched) show.checked = wanted === "any";
+    sync();
+  });
+  show.addEventListener("change", () => {
+    showTouched = true;
     sync();
   });
   target.addEventListener("input", () => {
@@ -355,6 +370,7 @@ function serializeRules() {
       value: row.querySelector(".r-value").value.trim(),
       text: row.querySelector(".r-text").value.trim(),
       color: row.querySelector(".r-color").value,
+      showValue: row.querySelector(".r-show-value").checked,
     }))
     .filter((r) => r.target && (r.value || r.op === "any"));
 }
@@ -501,13 +517,13 @@ function prepare(input) {
 }
 
 document.addEventListener("focusin", (e) => {
-  const input = e.target.closest?.("input[data-options]");
+  const input = e.target.closest?.("input[data-options]:not(.plain)");
   if (!input) return;
   prepare(input);
   show(input);
 });
 document.addEventListener("focusout", (e) => { if (e.target === openBox) hide(); });
-document.addEventListener("click", (e) => { if (e.target.matches?.("input[data-options]") && !openBox) show(e.target); });
+document.addEventListener("click", (e) => { if (e.target.matches?.("input[data-options]:not(.plain)") && !openBox) show(e.target); });
 document.addEventListener("input", (e) => {
   if (e.target !== openBox) return;
   active = -1;
@@ -515,7 +531,7 @@ document.addEventListener("input", (e) => {
 });
 // Capture phase, so arrow keys and Enter reach the dropdown before the box's own handlers.
 document.addEventListener("keydown", (e) => {
-  if (!e.isTrusted || !e.target.matches?.("input[data-options]")) return;
+  if (!e.isTrusted || !e.target.matches?.("input[data-options]:not(.plain)")) return;
   if (!openBox) {
     if (e.key === "ArrowDown") show(e.target);
     return;
