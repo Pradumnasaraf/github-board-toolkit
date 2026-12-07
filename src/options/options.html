@@ -81,8 +81,8 @@
     <section class="panel">
       <div class="panel-head">
         <span class="step">03</span>
-        <h2>Statuses</h2>
-        <p>Which field, and which of its values, mean someone is holding a card. <code>Status</code> is the board's own Status column; an issue field name works too. The first status also drives the number on the toolbar icon.</p>
+        <h2>Who holds each card</h2>
+        <p>A badge on each card shows who last set the field below to one of these statuses. <code>Status</code> is the board's own Status column; an issue field name works too.</p>
       </div>
       <label class="field">
         <span class="label">Field</span>
@@ -93,19 +93,15 @@
         <div class="tags" id="status-tags" role="list" aria-labelledby="statuses-label">
           <input id="status-input" data-options="status" type="text" spellcheck="false" autocomplete="off" placeholder="Add a status" aria-labelledby="statuses-label">
         </div>
+        <p class="help"><span id="trigger-line"></span> The first status also drives the number on the toolbar icon.</p>
       </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <span class="step">04</span>
-        <h2>Names and colours</h2>
-        <p>The name and colour on someone's badge. <span id="trigger-line"></span></p>
+      <div class="sub-block">
+        <strong class="sub">Names and colours</strong>
         <p class="help">Optional. Everyone gets a badge with their GitHub first name and an automatic colour. Add someone only to change theirs.</p>
+        <div class="people-head" aria-hidden="true"><span></span><span>GitHub login</span><span>Shown as</span><span>Preview</span><span></span></div>
+        <div class="people" id="people" role="list"></div>
+        <button class="btn add" id="add-person" type="button"><span aria-hidden="true">+</span> Add person</button>
       </div>
-      <div class="people-head" aria-hidden="true"><span></span><span>GitHub login</span><span>Shown as</span><span>Preview</span><span></span></div>
-      <div class="people" id="people" role="list"></div>
-      <button class="btn add" id="add-person" type="button"><span aria-hidden="true">+</span> Add person</button>
       <template id="person-tpl">
         <div class="person" role="listitem">
           <label class="swatch" title="Pick a colour"><input type="color" class="p-color" aria-label="Colour"><span></span></label>
@@ -115,65 +111,6 @@
           <button class="icon-x" type="button" aria-label="Remove person">×</button>
         </div>
       </template>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <span class="step">05</span>
-        <h2>Card colours</h2>
-        <p>Give important cards a coloured border and a tag on the board.</p>
-      </div>
-      <div class="toggle-row">
-        <label class="swatch" title="Pick a colour"><input type="color" id="customer-color" aria-label="Customer colour"><span></span></label>
-        <div class="toggle-text"><strong>Customer issues</strong><small>Cards with the Customer field filled in or the label under Advanced</small></div>
-        <label class="switch"><input type="checkbox" id="customer-on" role="switch" aria-label="Colour customer issues"><span></span></label>
-      </div>
-      <div class="toggle-row">
-        <label class="swatch" title="Pick a colour"><input type="color" id="critical-color" aria-label="P0 colour"><span></span></label>
-        <div class="toggle-text"><strong>P0 issues</strong><small>Cards whose Priority is P0</small></div>
-        <label class="switch"><input type="checkbox" id="critical-on" role="switch" aria-label="Colour P0 issues"><span></span></label>
-      </div>
-      <div class="rules-block">
-        <strong class="sub">Your own rules</strong>
-        <p class="help">Pick a label or a field, then <em>is</em> or <em>is not</em>, then a value. Matching cards get the tag and, if they have no Customer or P0 border, the colour as their border. <em>Is not</em> also matches cards where the field is empty.</p>
-        <div class="rules" id="rules" role="list"></div>
-        <button class="btn add" id="add-rule" type="button"><span aria-hidden="true">+</span> Add rule</button>
-      </div>
-      <template id="rule-tpl">
-        <div class="rule" role="listitem">
-          <label class="swatch" title="Pick a colour"><input type="color" class="r-color" aria-label="Colour"><span></span></label>
-          <input type="text" class="r-target" data-options="target" spellcheck="false" autocomplete="off" placeholder="Label or field" aria-label="Label or field">
-          <select class="r-op" aria-label="Match">
-            <option value="is">is</option>
-            <option value="not">is not</option>
-          </select>
-          <input type="text" class="r-value" data-options="value" spellcheck="false" autocomplete="off" placeholder="Value" aria-label="Value">
-          <button class="icon-x" type="button" aria-label="Remove rule">×</button>
-          <input type="text" class="r-text" spellcheck="false" autocomplete="off" placeholder="Tag text (optional)" aria-label="Tag text">
-          <span class="chip-preview" aria-hidden="true"></span>
-        </div>
-      </template>
-      <details class="advanced">
-        <summary>Advanced</summary>
-        <div class="pair">
-          <label class="field">
-            <span class="label">Customer field name</span>
-            <input id="customer-field" data-options="field" type="text" spellcheck="false" autocomplete="off" placeholder="Customer">
-          </label>
-          <label class="field">
-            <span class="label">Also count this label <span class="optional">optional</span></span>
-            <input id="customer-label" data-options="label" type="text" spellcheck="false" autocomplete="off" placeholder="kind/customer-request">
-          </label>
-          <label class="field">
-            <span class="label">Priority field name</span>
-            <input id="priority-field" data-options="field" type="text" spellcheck="false" autocomplete="off" placeholder="Priority">
-          </label>
-          <label class="field">
-            <span class="label">Colour priorities starting with</span>
-            <input id="critical-priority" data-options="priority" type="text" spellcheck="false" autocomplete="off" placeholder="P0">
-          </label>
-        </div>
-      </details>
     </section>
   </main>
 

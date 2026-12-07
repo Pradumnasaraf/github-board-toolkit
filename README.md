@@ -48,7 +48,7 @@ Run `npm install && npm run build`, then load `dist/qa-github-toolkit-<version>-
 3. Add your **organization** and **board number** (or paste the board link) and click **Save**.
 4. Reload your project board.
 
-Badges follow the board's **Status** column and **In progress** by default. If your team tracks work in an issue field instead (for example `QA Status`), pick it under **Statuses**.
+Badges follow the board's **Status** column and **In progress** by default. If your team tracks work in an issue field instead (for example `QA Status`), pick it under **Who holds each card**.
 
 ## Settings
 
@@ -58,11 +58,10 @@ Badges follow the board's **Status** column and **In progress** by default. If y
 |---|---|---|
 | **Connect GitHub** | Your token. **Connect** checks it and saves it. | none |
 | **Your board** | Organization and board number. Paste the board link into either box to fill both. Under **Advanced**, repositories to leave out of My cards. | none, set on first use |
-| **Statuses** | Which field and which of its statuses mean someone holds a card: the board's own `Status` column or an issue field. The first status drives the number on the icon. | Status, In progress |
-| **Names and colours** | The name and colour a person's badge shows. Optional: everyone gets a badge with their GitHub first name and an automatic colour. Pick a login from the board to change it. | GitHub first name, automatic colour |
+| **Who holds each card** | The field and statuses that put a person badge on a card: the board's own `Status` column or an issue field. The first status drives the number on the icon. Below, optional names and colours: everyone gets their GitHub first name and an automatic colour; pick a login to change it. | Status, In progress |
 | **Card colours** | A switch and a colour for Customer issues and for P0 issues. A card counts as a customer issue if its Customer field is filled in, or it has the label set under **Advanced**. Below them, **+ Add rule** adds your own rules. | both on, orange and red, no rules |
 
-The status field is at the top of **Statuses**. The Customer and Priority field names and an extra filter in the board's own syntax are under **Advanced** in each section.
+The status field is at the top of **Who holds each card**. The Customer and Priority field names and an extra filter in the board's own syntax are under **Advanced** in each section.
 
 Boxes for field names, statuses, priorities, labels, repositories, logins and your own rules offer a dropdown of what your board uses, so you pick names instead of typing them. You can still type anything.
 

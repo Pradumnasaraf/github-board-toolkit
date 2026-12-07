@@ -172,8 +172,8 @@ function autoColor(login) {
 function updateTriggerLine() {
   const field = ui.field.value.trim() || DEFAULTS.field;
   const statuses = [...$("status-tags").querySelectorAll(".tag > span:first-child")].map((t) => t.textContent);
-  const list = statuses.length > 1 ? `${statuses.slice(0, -1).join(", ")} or ${statuses[statuses.length - 1]}` : statuses[0] || "one of the statuses above";
-  $("trigger-line").textContent = `Badges appear when someone sets ${field} to ${list}.`;
+  const list = statuses.length > 1 ? `${statuses.slice(0, -1).join(", ")} or ${statuses[statuses.length - 1]}` : statuses[0] || "one of these statuses";
+  $("trigger-line").textContent = `Right now: a badge appears when someone sets ${field} to ${list}.`;
 }
 ui.field.addEventListener("input", updateTriggerLine);
 new MutationObserver(updateTriggerLine).observe($("status-tags"), { childList: true });
