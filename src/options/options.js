@@ -335,9 +335,10 @@ function addRuleRow(rule = {}) {
   });
   target.addEventListener("input", () => {
     row.classList.remove("invalid");
-    // Switching to another known label or field drops a value that does not belong to it.
+    // Switching to another known label or field drops a value that does not belong to it. For a
+    // free-text field, a value seen on the board for that field is kept; anything else goes.
     const kind = targetKind(target.value);
-    if ((kind === "label" || kind === "select") && value.value.trim()) {
+    if (kind !== "unknown" && kind !== "empty" && value.value.trim()) {
       const options = kind === "label" ? board.labels : valuesOf(target.value);
       if (!options.some((x) => x.toLowerCase() === value.value.trim().toLowerCase())) value.value = "";
     }
