@@ -190,3 +190,37 @@ describe("messages", () => {
     assert.equal(gh.calls[0].headers.Authorization, "bearer secret");
   });
 });
+
+describe("suggestions for the settings", () => {
+  test("collects labels, fields with values, repositories and assignees from the board", async () => {
+    const node = (repo, labels, fields, logins) => ({
+      content: {
+        number: 1,
+        repository: { nameWithOwner: repo },
+        labels: { nodes: labels.map((name) => ({ name })) },
+        assignees: { nodes: logins.map((login) => ({ login })) },
+        issueFieldValues: { nodes: fields },
+      },
+    });
+    const gh = fakeGitHub(() => ({
+      organization: { projectV2: { url: "u", items: { pageInfo: { hasNextPage: false }, nodes: [
+        node("acme-labs/api", ["kind/bug", "Kind/Bug"], [{ name: "P1: Must Have", field: { name: "Priority" } }, { name: "2.10", field: { name: "Version" } }], ["sam"]),
+        node("acme-labs/web", ["kind/highlight"], [{ name: "2.2", field: { name: "Version" } }, { value: "Globex", field: { name: "Customer" } }], ["alex", "Sam"]),
+      ] } } },
+    }));
+    const { send } = loadServiceWorker({ storage: { token: "t", project: "acme-labs/7" }, fetch: gh.fetch });
+    const res = JSON.parse(JSON.stringify(await send({ type: "suggestions" })));
+    assert.deepEqual(res.labels, ["kind/bug", "kind/highlight"]);
+    assert.deepEqual(res.fields, { Priority: ["P1: Must Have"], Version: ["2.2", "2.10"], Customer: ["Globex"] });
+    assert.deepEqual(res.repos, ["acme-labs/api", "acme-labs/web"]);
+    assert.deepEqual(res.logins, ["alex", "sam"]);
+  });
+
+  test("without a board there is nothing to suggest and no GitHub call", async () => {
+    const gh = fakeGitHub(() => ({}));
+    const { send } = loadServiceWorker({ storage: { token: "t", project: "/" }, fetch: gh.fetch });
+    const res = JSON.parse(JSON.stringify(await send({ type: "suggestions" })));
+    assert.deepEqual(res.labels, []);
+    assert.equal(gh.calls.length, 0);
+  });
+});

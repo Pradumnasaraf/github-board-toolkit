@@ -228,20 +228,28 @@ function quote(value) {
   return `"${String(value).replace(/"/g, "")}"`;
 }
 
-const ITEMS_QUERY = `query($owner: String!, $number: Int!, $q: String!, $after: String) {
+const itemsQuery = (fields) => `query($owner: String!, $number: Int!, $q: String!, $after: String) {
   organization(login: $owner) { projectV2(number: $number) { ...items } }
 }
 fragment items on ProjectV2 { url items(first: 100, after: $after, query: $q) {
   pageInfo { hasNextPage endCursor }
-  nodes { content { ... on Issue { number title url state repository { nameWithOwner } } } }
+  nodes { content { ... on Issue { number ${fields} } } }
 } }`;
+const ITEMS_QUERY = itemsQuery("title url state repository { nameWithOwner }");
+const SUGGEST_QUERY = itemsQuery(`repository { nameWithOwner }
+assignees(first: 10) { nodes { login } }
+labels(first: 30) { nodes { name } }
+issueFieldValues(first: 30) { nodes {
+  ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } }
+  ... on IssueFieldTextValue { value field { ... on IssueFieldText { name } } }
+} }`);
 
-async function projectItems(settings, q) {
+async function projectItems(settings, q, baseQuery = ITEMS_QUERY) {
   const { token, owner, number } = settings;
   const out = [];
   let url;
   let after = null;
-  let query = ITEMS_QUERY;
+  let query = baseQuery;
   for (;;) {
     let project;
     try {
@@ -249,8 +257,8 @@ async function projectItems(settings, q) {
       project = data.organization?.projectV2 ?? data.user?.projectV2;
     } catch (e) {
       // Not an organization: retry once as a user project.
-      if (query === ITEMS_QUERY && /organization/i.test(String(e.message))) {
-        query = ITEMS_QUERY.replace("organization(login: $owner)", "user(login: $owner)");
+      if (query === baseQuery && /organization/i.test(String(e.message))) {
+        query = baseQuery.replace("organization(login: $owner)", "user(login: $owner)");
         continue;
       }
       throw e;
@@ -313,6 +321,42 @@ async function basket(force = false) {
   return data;
 }
 
+// --- Suggestions for the settings page -------------------------------------------------------
+// What the board's issues use: labels, field names with their values, repositories and assignees.
+// The settings page turns them into dropdowns so names are picked, not typed.
+
+async function suggestions() {
+  const settings = await getSettings();
+  const empty = { labels: [], fields: {}, repos: [], logins: [] };
+  if (!settings.token || !settings.owner || !Number.isInteger(settings.number)) return empty;
+  try {
+    const { items } = await projectItems(settings, "", SUGGEST_QUERY);
+    const labels = new Map();
+    const fields = new Map(); // lower-case name -> { name, values: Map }
+    const repos = new Set();
+    const logins = new Map();
+    for (const it of items) {
+      if (it.repository?.nameWithOwner) repos.add(it.repository.nameWithOwner);
+      for (const l of it.labels?.nodes || []) if (l?.name && !labels.has(l.name.toLowerCase())) labels.set(l.name.toLowerCase(), l.name);
+      for (const a of it.assignees?.nodes || []) if (a?.login && !logins.has(a.login.toLowerCase())) logins.set(a.login.toLowerCase(), a.login);
+      for (const v of it.issueFieldValues?.nodes || []) {
+        const name = v?.field?.name;
+        const value = String(v?.name ?? v?.value ?? "").trim();
+        if (!name) continue;
+        if (!fields.has(name.toLowerCase())) fields.set(name.toLowerCase(), { name, values: new Map() });
+        const seen = fields.get(name.toLowerCase()).values;
+        if (value && !seen.has(value.toLowerCase())) seen.set(value.toLowerCase(), value);
+      }
+    }
+    const sorted = (list) => [...list].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const out = { labels: sorted(labels.values()), fields: {}, repos: sorted(repos), logins: sorted(logins.values()) };
+    for (const f of fields.values()) out.fields[f.name] = sorted(f.values.values());
+    return out;
+  } catch (e) {
+    return { ...empty, error: String(e.message || e) };
+  }
+}
+
 // --- Wiring ----------------------------------------------------------------------------------
 
 async function testToken(token) {
@@ -331,6 +375,7 @@ api.runtime.onMessage.addListener((msg, sender, reply) => {
   else if (msg?.type === "basket") basket(msg.force === true).then(reply);
   else if (msg?.type === "basketSnapshot") (api.storage.session ? api.storage.session.get("basketSnapshot") : Promise.resolve({})).then((s) => reply(s.basketSnapshot || null));
   else if (msg?.type === "testToken") testToken(msg.token).then(reply);
+  else if (msg?.type === "suggestions") suggestions().then(reply);
   else if (msg?.type === "openOptions") api.runtime.openOptionsPage().then(() => reply({}));
   else return false;
   return true;

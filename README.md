@@ -62,6 +62,8 @@ Run `npm install && npm run build`, then load `dist/qa-github-toolkit-<version>-
 
 Field names (`QA Status`, `Customer`, `Priority`) and an extra filter in the board's own syntax are under **Advanced** in each section.
 
+Boxes for field names, statuses, priorities, labels, repositories, logins and highlight rules offer a dropdown of what your board uses, so you pick names instead of typing them. You can still type anything.
+
 ## Troubleshooting
 
 A small note in the bottom-right corner of the board tells you when something is off. Click it to open the settings.

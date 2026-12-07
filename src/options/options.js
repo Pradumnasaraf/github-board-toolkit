@@ -232,6 +232,53 @@ function serializeRules() {
 
 $("add-rule").addEventListener("click", () => addRuleRow().querySelector(".r-match").focus());
 
+// --- Dropdowns: names and values the board uses, so they are picked instead of typed ----------------
+
+let board = null; // { labels, fields: { name: [values] }, repos, logins }
+let boardLoading = null;
+
+function fillList(id, values) {
+  $(id).replaceChildren(...values.map((v) => {
+    const o = document.createElement("option");
+    o.value = v;
+    return o;
+  }));
+}
+
+// Values of a field by name, ignoring case; the status and priority lists follow their field name boxes.
+const valuesOf = (name) => {
+  const key = Object.keys(board?.fields || {}).find((k) => k.toLowerCase() === String(name).trim().toLowerCase());
+  return key ? board.fields[key] : [];
+};
+
+function fillLists() {
+  if (!board) return;
+  fillList("field-options", Object.keys(board.fields).sort());
+  fillList("status-options", valuesOf(ui.field.value || DEFAULTS.field));
+  fillList("priority-options", valuesOf(ui.priorityField.value));
+  fillList("label-options", board.labels);
+  fillList("repo-options", board.repos.map((r) => shortRepo(r, ui.org.value.trim())));
+  fillList("login-options", board.logins);
+  fillList("rule-options", [...Object.entries(board.fields).flatMap(([f, vals]) => vals.map((v) => `${f} = ${v}`)), ...board.labels]);
+}
+
+// Loaded the first time any box with a dropdown gets focus. An empty answer (no token or board yet) is asked again later.
+function loadBoard() {
+  if (board || boardLoading) return;
+  boardLoading = api.runtime.sendMessage({ type: "suggestions" }).catch(() => null).then((res) => {
+    boardLoading = null;
+    if (!res || (!res.labels?.length && !Object.keys(res.fields || {}).length)) return;
+    board = res;
+    fillLists();
+  });
+}
+
+document.addEventListener("focusin", (e) => { if (e.target.matches?.("input[list]")) loadBoard(); });
+for (const el of [ui.field, ui.priorityField, ui.org]) el.addEventListener("input", fillLists);
+api.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && (changes.token || changes.project)) board = null;
+});
+
 // --- Load, save, reset ----------------------------------------------------------------------------
 
 function fill(s) {
