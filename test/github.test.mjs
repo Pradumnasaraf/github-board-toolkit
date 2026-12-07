@@ -260,3 +260,21 @@ describe("fewer GitHub calls", () => {
     assert.equal(gh.calls.filter((c) => c.query.includes("items(first: 100")).length, 1);
   });
 });
+
+describe("My cards switch", () => {
+  test("off: no GitHub calls, no number, and the icon opens the settings", async () => {
+    const gh = fakeGitHub(() => ({ viewer: { login: "me" } }));
+    const { send, browser, context } = loadServiceWorker({ storage: { token: "t", project: "acme-labs/7", cardsOn: false }, fetch: gh.fetch });
+    assert.equal((await send({ type: "basket", force: true })).error, "off");
+    await context.applyCardsSwitch();
+    assert.equal(gh.calls.length, 0);
+    assert.equal(browser.badge.text, "");
+    assert.equal(browser.badge.popup, "");
+  });
+
+  test("on: the icon opens the popup", async () => {
+    const { browser, context } = loadServiceWorker({ storage: {} });
+    await context.applyCardsSwitch();
+    assert.equal(browser.badge.popup, "src/popup/popup.html");
+  });
+});

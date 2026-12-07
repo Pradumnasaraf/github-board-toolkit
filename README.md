@@ -57,6 +57,7 @@ Badges follow the board's **Status** column and **In progress** by default. To u
 | **Connect GitHub** | Your token. | none |
 | **Your board** | Organization and board number. Under **Advanced**: repositories to leave out of My cards, and an extra filter. | none |
 | **Who's on it** | The field and statuses that put a badge on a card. Optional names and colours for people. | on, Status, In progress |
+| **My cards** | Nothing to set. Off: no popup, no number, and the icon opens the settings. | on |
 | **Card colours** | Rules: a label or field, *is* or *is not*, and a value. Free-text fields can match *any value* and show it in the tag. The first match sets the border. | on, no rules |
 | **Copy link** | Nothing to set. | on |
 

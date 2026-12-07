@@ -67,9 +67,9 @@ describe("settings defaults", () => {
     assert.equal(s.basketFilter, "");
   });
 
-  test("all three features are on by default", async () => {
+  test("every feature is on by default", async () => {
     const { context } = loadServiceWorker({ storage: {} });
-    assert.deepEqual(plain((await context.getSettings()).features), { badges: true, copy: true });
+    assert.deepEqual(plain((await context.getSettings()).features), { badges: true, cards: true, copy: true });
   });
 
   test("Card colours off clears every rule, old Customer and P0 settings included", async () => {
@@ -82,9 +82,9 @@ describe("settings defaults", () => {
     assert.deepEqual(plain((await context.getSettings()).rules).map((r) => r.text), ["P0", "Customer", "kind/bug"]);
   });
 
-  test("badges and the copy button can be switched off", async () => {
-    const { context } = loadServiceWorker({ storage: { badgesOn: false, copyOn: false } });
-    assert.deepEqual(plain((await context.getSettings()).features), { badges: false, copy: false });
+  test("badges, My cards and the copy button can be switched off", async () => {
+    const { context } = loadServiceWorker({ storage: { badgesOn: false, cardsOn: false, copyOn: false } });
+    assert.deepEqual(plain((await context.getSettings()).features), { badges: false, cards: false, copy: false });
   });
 
 });

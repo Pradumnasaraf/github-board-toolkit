@@ -26,7 +26,7 @@ The copy button writes an issue link to your clipboard only when you click it. T
 | Permission | Why |
 |---|---|
 | `storage` | Keep the token, the settings and the last My cards result. |
-| `alarms` | Refresh the toolbar count every 5 minutes. |
+| `alarms` | Refresh the toolbar count every 5 minutes, while My cards is on. |
 | `https://api.github.com/*` | Read issue history and project items. |
 | Content script on `github.com/orgs/*/projects/*` and `github.com/users/*/projects/*` | Draw the badges, colours and copy buttons on project pages, nowhere else. |
 

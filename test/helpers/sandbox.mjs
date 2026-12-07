@@ -37,8 +37,10 @@ export function fakeBrowser({ storage = {}, extensionId = "test-extension", mani
         session: { get: async () => ({}), set: async () => {}, remove: async () => {} },
         onChanged: listenerSlot(),
       },
-      alarms: { create: () => {}, onAlarm: listenerSlot() },
+      alarms: { create: () => {}, clear: async () => true, onAlarm: listenerSlot() },
       action: {
+        onClicked: listenerSlot(),
+        setPopup: async ({ popup }) => { badge.popup = popup; },
         setBadgeText: async ({ text }) => { badge.text = text; },
         setBadgeBackgroundColor: async () => {},
         setTitle: async ({ title }) => { badge.title = title; },

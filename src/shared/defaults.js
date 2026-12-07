@@ -2,8 +2,9 @@
 // (importScripts on Chromium, the scripts list on Firefox) and by the settings page.
 // eslint-disable-next-line no-unused-vars
 const QGT_DEFAULTS = Object.freeze({
-  // Feature switches: person badges, card colours, the copy button. My cards works either way.
+  // Feature switches: person badges, My cards (the toolbar list and number), card colours, the copy button.
   badgesOn: true,
+  cardsOn: true,
   coloursOn: true,
   copyOn: true,
   // "Status" is the board's own Status column. An issue field name (for example "QA Status") works too.

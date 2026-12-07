@@ -58,6 +58,10 @@ function render(data) {
     $("who").textContent = "Not connected";
     return state("key", "Connect GitHub", "Add a GitHub token in the settings.", { label: "Open settings", run: openSettings });
   }
+  if (data.error === "off") {
+    $("who").textContent = "My cards is off";
+    return state("empty", "My cards is off", "Turn it on in the settings.", { label: "Open settings", run: openSettings });
+  }
   if (data.error === "no-board") {
     $("who").textContent = "No board yet";
     return state("empty", "Pick your board", "Add your board in the settings.", { label: "Open settings", run: openSettings });

@@ -6,7 +6,7 @@ const DEFAULTS = QGT_DEFAULTS;
 const KEYS = [
   "token", "field", "statuses", "project", "hiddenRepos", "basketExtra", "basketFilter", "names",
   "highlights", ...QGT_LEGACY_KEYS,
-  "badgesOn", "coloursOn", "copyOn",
+  "badgesOn", "cardsOn", "coloursOn", "copyOn",
 ];
 const PEOPLE_COLORS = ["#38bdf8", "#f472b6", "#a78bfa", "#fb923c", "#2dd4bf", "#facc15", "#4ade80"];
 
@@ -26,6 +26,7 @@ const ui = {
   people: $("people"),
   rules: $("rules"),
   badgesOn: $("badges-on"),
+  cardsOn: $("cards-on"),
   coloursOn: $("colours-on"),
   copyOn: $("copy-on"),
   tokenResult: $("token-result"),
@@ -132,10 +133,12 @@ const fullRepo = (repo, org) => (repo.includes("/") ? repo : `${org}/${repo}`);
 
 // --- Feature switches: a switched-off section stays editable but dims ------------------------------
 
+const SWITCHES = ["badgesOn", "cardsOn", "coloursOn", "copyOn"];
+
 function syncFeatures() {
-  for (const el of [ui.badgesOn, ui.coloursOn, ui.copyOn]) el.closest(".feature").classList.toggle("off", !el.checked);
+  for (const k of SWITCHES) ui[k].closest(".feature").classList.toggle("off", !ui[k].checked);
 }
-for (const el of [ui.badgesOn, ui.coloursOn, ui.copyOn]) el.addEventListener("input", syncFeatures);
+for (const k of SWITCHES) ui[k].addEventListener("input", syncFeatures);
 
 // A colour swatch shows its colour through a CSS variable.
 function paintSwatch(input) {
@@ -570,7 +573,7 @@ function fill(s) {
     if (rule && typeof rule === "object") addRuleRow(rule);
   }
   updateTriggerLine();
-  for (const k of ["badgesOn", "coloursOn", "copyOn"]) ui[k].checked = s[k] ?? DEFAULTS[k];
+  for (const k of SWITCHES) ui[k].checked = s[k] ?? DEFAULTS[k];
   syncFeatures();
 }
 
@@ -596,9 +599,7 @@ $("save").addEventListener("click", async () => {
     field: ui.field.value.trim() || DEFAULTS.field,
     names: serializePeople(),
     highlights: serializeRules(),
-    badgesOn: ui.badgesOn.checked,
-    coloursOn: ui.coloursOn.checked,
-    copyOn: ui.copyOn.checked,
+    ...Object.fromEntries(SWITCHES.map((k) => [k, ui[k].checked])),
   });
   await api.storage.local.remove(["basketFilter", ...QGT_LEGACY_KEYS]);
   say(ui.saveResult, ui.token.value.trim() ? "Saved. Reload the board." : "Saved. Connect GitHub next.", Boolean(ui.token.value.trim()));

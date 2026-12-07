@@ -78,7 +78,7 @@ function basketFilter(s) {
 }
 
 async function getSettings() {
-  const s = await api.storage.local.get(["token", "field", "statuses", "project", "basketFilter", "hiddenRepos", "basketExtra", "names", "highlights", "badgesOn", "coloursOn", "copyOn", ...QGT_LEGACY_KEYS]);
+  const s = await api.storage.local.get(["token", "field", "statuses", "project", "basketFilter", "hiddenRepos", "basketExtra", "names", "highlights", "badgesOn", "cardsOn", "coloursOn", "copyOn", ...QGT_LEGACY_KEYS]);
   const [owner, number] = String(s.project || DEFAULTS.project).split("/");
   return {
     token: (s.token || "").trim(),
@@ -91,7 +91,7 @@ async function getSettings() {
     // Card colours off means no rules, on the board and in My cards. Old fixed Customer and P0
     // settings come first until the settings page saves them as rules.
     rules: (s.coloursOn ?? DEFAULTS.coloursOn) ? parseRules([...qgtLegacyRules(s), ...(Array.isArray(s.highlights) ? s.highlights : DEFAULTS.highlights)]) : [],
-    features: { badges: s.badgesOn ?? DEFAULTS.badgesOn, copy: s.copyOn ?? DEFAULTS.copyOn },
+    features: { badges: s.badgesOn ?? DEFAULTS.badgesOn, cards: s.cardsOn ?? DEFAULTS.cardsOn, copy: s.copyOn ?? DEFAULTS.copyOn },
   };
 }
 
@@ -323,6 +323,7 @@ async function projectItems(settings, q, query = ITEMS_QUERY) {
 
 async function buildBasket() {
   const settings = await getSettings();
+  if (!settings.features.cards) return { error: "off" };
   if (!settings.token) return { error: "no-token" };
   if (!settings.owner || !Number.isInteger(settings.number)) return { error: "no-board" };
   if (!settings.statuses.length) return { error: "Add at least one status in the settings." };
@@ -345,7 +346,7 @@ async function buildBasket() {
 async function setBadge(data) {
   const n = data?.groups?.[0]?.items.length;
   await api.action.setBadgeBackgroundColor({ color: "#16a34a" });
-  const setupNeeded = data?.error === "no-token" || data?.error === "no-board";
+  const setupNeeded = ["no-token", "no-board", "off"].includes(data?.error);
   await api.action.setBadgeText({ text: n ? String(n) : data?.error && !setupNeeded ? "!" : "" });
   await api.action.setTitle({
     title: data?.groups
@@ -469,12 +470,21 @@ api.runtime.onMessage.addListener((msg, sender, reply) => {
   return true;
 });
 
-function ensureAlarm() {
-  api.alarms.create(ALARM, { periodInMinutes: ALARM_MINUTES, delayInMinutes: 0.1 });
+// With My cards on, the icon opens the popup and an alarm keeps its number fresh. With it off, the
+// icon opens the settings, there is no number, and nothing runs in the background.
+async function applyCardsSwitch() {
+  const { features } = await getSettings();
+  await api.action.setPopup({ popup: features.cards ? "src/popup/popup.html" : "" });
+  if (features.cards) api.alarms.create(ALARM, { periodInMinutes: ALARM_MINUTES, delayInMinutes: 0.1 });
+  else {
+    await api.alarms.clear(ALARM);
+    await setBadge({ error: "off" });
+  }
 }
 
-api.runtime.onInstalled.addListener(ensureAlarm);
-api.runtime.onStartup.addListener(ensureAlarm);
+api.action.onClicked.addListener(() => api.runtime.openOptionsPage());
+api.runtime.onInstalled.addListener(applyCardsSwitch);
+api.runtime.onStartup.addListener(applyCardsSwitch);
 api.alarms.onAlarm.addListener((a) => { if (a.name === ALARM) basket(true); });
 // One Save writes and removes several keys; the refresh waits a moment so it runs once.
 let refreshTimer = null;
@@ -487,5 +497,5 @@ api.storage.onChanged.addListener((changes, area) => {
   if (changes.token) viewerLogin = null;
   api.storage.session?.remove("basketSnapshot");
   clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => basket(true), 300);
+  refreshTimer = setTimeout(() => applyCardsSwitch().then(() => basket(true)), 300);
 });
