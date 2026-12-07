@@ -59,7 +59,7 @@ Badges follow the board's **Status** column and **In progress** by default. If y
 | **Connect GitHub** | Your token. **Connect** checks it and saves it. | none |
 | **Your board** | Organization and board number. Paste the board link into either box to fill both. Under **Advanced**, repositories to leave out of My cards. | none, set on first use |
 | **Statuses** | Which field and which of its statuses mean someone holds a card: the board's own `Status` column or an issue field. The first status drives the number on the icon. | Status, In progress |
-| **Names and colours** | The name and colour a person's badge shows. People assigned on the board are listed automatically with their GitHub first name; change one to keep it. | GitHub first name, automatic colour |
+| **Names and colours** | The name and colour a person's badge shows. Optional: everyone gets a badge with their GitHub first name and an automatic colour. Pick a login from the board to change it. | GitHub first name, automatic colour |
 | **Card colours** | A switch and a colour for Customer issues and for P0 issues. A card counts as a customer issue if its Customer field is filled in, or it has the label set under **Advanced**. Below them, **+ Add rule** adds your own rules. | both on, orange and red, no rules |
 
 The status field is at the top of **Statuses**. The Customer and Priority field names and an extra filter in the board's own syntax are under **Advanced** in each section.

@@ -168,18 +168,6 @@ function autoColor(login) {
   return AUTO_COLORS[h % AUTO_COLORS.length];
 }
 
-// Rows for people on the board who are not in the list yet. They are suggestions: not saved until changed.
-function addBoardPeople() {
-  ui.people.querySelectorAll(".person.auto").forEach((row) => row.remove());
-  const listed = new Set([...ui.people.querySelectorAll(".p-login")].map((i) => i.value.trim().replace(/^@/, "").toLowerCase()));
-  for (const p of board?.people || []) {
-    if (listed.has(p.login.toLowerCase())) continue;
-    const row = addPersonRow({ login: p.login, name: p.name || p.login, color: autoColor(p.login) });
-    row.classList.add("auto");
-    row.title = "From your board. Change it to keep your version.";
-  }
-}
-
 // "Badges appear when someone sets Status to In progress or Review."
 function updateTriggerLine() {
   const field = ui.field.value.trim() || DEFAULTS.field;
@@ -204,13 +192,18 @@ function addPersonRow(person = {}) {
     row.style.setProperty("--swatch", color.value);
     preview.textContent = name.value.trim() || login.value.trim() || "Name";
   };
-  for (const el of [login, name, color]) {
-    el.addEventListener("input", sync);
-    el.addEventListener("input", () => {
-      row.classList.remove("auto");
-      row.removeAttribute("title");
-    });
-  }
+  for (const el of [login, name, color]) el.addEventListener("input", sync);
+  // A new row starts from what the board already shows for that person: their GitHub first name and
+  // automatic colour. Anything typed or picked by hand is kept.
+  let colorTouched = Boolean(person.color);
+  color.addEventListener("input", () => { colorTouched = true; });
+  login.addEventListener("input", () => {
+    const l = login.value.trim().replace(/^@/, "");
+    if (!colorTouched && l) color.value = autoColor(l);
+    const p = board?.people?.find((x) => x.login.toLowerCase() === l.toLowerCase());
+    if (p?.name && !name.value.trim()) name.value = p.name;
+    sync();
+  });
   row.querySelector(".icon-x").addEventListener("click", () => row.remove());
   ui.people.append(row);
   sync();
@@ -218,7 +211,7 @@ function addPersonRow(person = {}) {
 }
 
 function serializePeople() {
-  return [...ui.people.querySelectorAll(".person:not(.auto)")]
+  return [...ui.people.querySelectorAll(".person")]
     .map((row) => {
       const login = row.querySelector(".p-login").value.trim().replace(/^@/, "");
       const name = row.querySelector(".p-name").value.trim();
@@ -328,7 +321,6 @@ function loadBoard() {
     board = res || null;
     boardError = res?.error || "";
     boardState = res?.error ? "error" : res && (res.labels?.length || Object.keys(res.fields || {}).length || res.boardStatus) ? "ready" : "empty";
-    if (boardState === "ready") addBoardPeople();
     if (openBox) render();
   });
 }
@@ -512,7 +504,6 @@ function fill(s) {
 
   ui.people.replaceChildren();
   for (const person of parsePeople(s.names ?? DEFAULTS.names)) addPersonRow(person);
-  if (boardState === "ready") addBoardPeople();
   ui.rules.replaceChildren();
   for (const rule of Array.isArray(s.highlights) ? s.highlights : DEFAULTS.highlights) {
     if (rule && typeof rule === "object") addRuleRow(rule);
