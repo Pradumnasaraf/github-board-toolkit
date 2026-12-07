@@ -268,11 +268,17 @@ input:focus, textarea:focus, .tags:focus-within { border-color: var(--accent); b
 .rule .r-text { grid-column: 2 / span 2; }
 .rule .chip-preview { grid-column: 4; justify-self: start; max-width: 100%; }
 .r-op {
+  appearance: none;
+  -webkit-appearance: none;
   width: 100%;
-  padding: 9px 8px;
+  padding: 9px 28px 9px 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238a8a93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px;
   border: 1px solid var(--border-strong);
   border-radius: 9px;
-  background: var(--bg);
+  background-color: var(--bg);
   color: var(--text);
   font: 13.5px var(--font-sans);
   outline: none;
