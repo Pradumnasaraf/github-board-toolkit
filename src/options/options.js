@@ -131,12 +131,20 @@ function splitLegacyFilter(filter) {
 const shortRepo = (repo, org) => (repo.toLowerCase().startsWith(`${org.toLowerCase()}/`) ? repo.slice(org.length + 1) : repo);
 const fullRepo = (repo, org) => (repo.includes("/") ? repo : `${org}/${repo}`);
 
-// --- Feature switches: a switched-off section stays editable but dims ------------------------------
+// --- Feature switches ---------------------------------------------------------------------------------
+// Each group of boxes lists the switches that use it (data-needs). With all of them off, the group is
+// locked: dimmed, not clickable or focusable, and Save asks nothing of it. The field and statuses serve
+// both badges and My cards, so they stay open while either is on.
 
 const SWITCHES = ["badgesOn", "cardsOn", "coloursOn", "copyOn"];
+const isOn = (...keys) => keys.some((k) => ui[k].checked);
 
 function syncFeatures() {
-  for (const k of SWITCHES) ui[k].closest(".feature").classList.toggle("off", !ui[k].checked);
+  for (const body of document.querySelectorAll(".feature-body[data-needs]")) {
+    const locked = !isOn(...body.dataset.needs.split(" "));
+    body.inert = locked;
+    body.classList.toggle("locked", locked);
+  }
 }
 for (const k of SWITCHES) ui[k].addEventListener("input", syncFeatures);
 
@@ -364,7 +372,9 @@ function serializeRules() {
       color: row.querySelector(".r-color").value,
       showValue: ["text", "unknown"].includes(targetKind(row.querySelector(".r-target").value)) && row.querySelector(".r-show-value").checked,
     }))
-    .filter((r) => r.target && (r.value || r.op === "any"));
+    // Unfinished rows are kept, so a rule left half done while Card colours is off is not lost.
+    // The background script skips them until they are finished.
+    .filter((r) => r.target || r.value);
 }
 
 $("add-rule").addEventListener("click", () => addRuleRow().querySelector(".r-target").focus());
@@ -578,13 +588,19 @@ function fill(s) {
 }
 
 $("save").addEventListener("click", async () => {
+  // Only what a switched-on feature uses is checked; a locked box can be left as it is.
   const org = ui.org.value.trim();
   const number = ui.board.value.trim();
-  if (!/^[A-Za-z0-9-]+$/.test(org)) return say(ui.saveResult, "Add the organization.", false);
-  if (!/^\d+$/.test(number)) return say(ui.saveResult, "Add the board number: the number at the end of the board link.", false);
+  const needsBoard = isOn("badgesOn", "cardsOn", "coloursOn");
+  if (needsBoard && !/^[A-Za-z0-9-]+$/.test(org)) return say(ui.saveResult, "Add the organization.", false);
+  if (needsBoard && !/^\d+$/.test(number)) return say(ui.saveResult, "Add the board number: the number at the end of the board link.", false);
+  // Statuses are needed only by the features that use them: badges and My cards.
   const statuses = statusTags.get();
-  if (!statuses.length) return say(ui.saveResult, "Add at least one status.", false);
-  const unfinished = unfinishedRules();
+  if (!statuses.length && isOn("badgesOn", "cardsOn")) {
+    $("status-input").focus();
+    return say(ui.saveResult, "Add a status, or turn off Who's on it and My cards.", false);
+  }
+  const unfinished = isOn("coloursOn") ? unfinishedRules() : [];
   if (unfinished.length) {
     unfinished[0].querySelector(unfinished[0].querySelector(".r-target").value.trim() ? ".r-value" : ".r-target").focus();
     return say(ui.saveResult, "Finish or remove the rule in red.", false);
@@ -592,7 +608,7 @@ $("save").addEventListener("click", async () => {
 
   await api.storage.local.set({
     token: ui.token.value.trim(),
-    project: `${org}/${number}`,
+    project: org && number ? `${org}/${number}` : "",
     hiddenRepos: repoTags.get().map((r) => fullRepo(r, org)).join(", "),
     basketExtra: ui.extraFilter.value.trim(),
     statuses: statuses.join(", "),

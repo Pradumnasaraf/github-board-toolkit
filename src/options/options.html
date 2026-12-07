@@ -51,6 +51,7 @@
         <h2>Your board</h2>
         <p>The board to read. You can paste its link.</p>
       </div>
+      <div class="feature-body" data-needs="badgesOn cardsOn coloursOn">
       <div class="pair">
         <label class="field">
           <span class="label">Organization</span>
@@ -76,6 +77,7 @@
         </label>
         <p class="help">Same syntax as the board's filter bar.</p>
       </details>
+      </div>
     </section>
 
     <section class="panel feature" id="badges-panel">
@@ -87,7 +89,7 @@
         </div>
         <p>Shows who is working on each card. My cards uses the same field and statuses.</p>
       </div>
-      <div class="feature-body">
+      <div class="feature-body" data-needs="badgesOn cardsOn">
         <label class="field">
           <span class="label">Field</span>
           <input id="field" data-options="field" type="text" spellcheck="false" autocomplete="off" placeholder="Status">
@@ -99,23 +101,23 @@
           </div>
           <p class="help"><span id="trigger-line"></span> The first status sets the number on the toolbar icon.</p>
         </div>
-        <div class="sub-block">
-          <strong class="sub">Names and colours</strong>
-          <p class="help">Optional. Change how someone's badge looks.</p>
-          <div class="people-head" aria-hidden="true"><span></span><span>GitHub login</span><span>Shown as</span><span>Preview</span><span></span></div>
-          <div class="people" id="people" role="list"></div>
-          <button class="btn add" id="add-person" type="button"><span aria-hidden="true">+</span> Add person</button>
-        </div>
-        <template id="person-tpl">
-          <div class="person" role="listitem">
-            <label class="swatch" title="Pick a colour"><input type="color" class="p-color" aria-label="Colour"><span></span></label>
-            <input type="text" class="p-login" data-options="login" spellcheck="false" autocomplete="off" placeholder="octocat" aria-label="GitHub login">
-            <input type="text" class="p-name" spellcheck="false" autocomplete="off" placeholder="Name" aria-label="Shown as">
-            <span class="chip-preview" aria-hidden="true"></span>
-            <button class="icon-x" type="button" aria-label="Remove person">×</button>
-          </div>
-        </template>
       </div>
+      <div class="feature-body sub-block" data-needs="badgesOn">
+        <strong class="sub">Names and colours</strong>
+        <p class="help">Optional. Change how someone's badge looks.</p>
+        <div class="people-head" aria-hidden="true"><span></span><span>GitHub login</span><span>Shown as</span><span>Preview</span><span></span></div>
+        <div class="people" id="people" role="list"></div>
+        <button class="btn add" id="add-person" type="button"><span aria-hidden="true">+</span> Add person</button>
+      </div>
+      <template id="person-tpl">
+        <div class="person" role="listitem">
+          <label class="swatch" title="Pick a colour"><input type="color" class="p-color" aria-label="Colour"><span></span></label>
+          <input type="text" class="p-login" data-options="login" spellcheck="false" autocomplete="off" placeholder="octocat" aria-label="GitHub login">
+          <input type="text" class="p-name" spellcheck="false" autocomplete="off" placeholder="Name" aria-label="Shown as">
+          <span class="chip-preview" aria-hidden="true"></span>
+          <button class="icon-x" type="button" aria-label="Remove person">×</button>
+        </div>
+      </template>
     </section>
 
     <section class="panel feature" id="cards-panel">
@@ -138,7 +140,7 @@
         </div>
         <p>Colour cards that match a rule. The first match sets the border.</p>
       </div>
-      <div class="feature-body">
+      <div class="feature-body" data-needs="coloursOn">
         <div class="rules-block">
           <div class="rules-head" aria-hidden="true"><span></span><span>Label or field</span><span>Match</span><span>Value</span><span></span></div>
           <div class="rules" id="rules" role="list"></div>
