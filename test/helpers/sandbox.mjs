@@ -80,6 +80,8 @@ export function loadBoardScript() {
     querySelectorAll: () => [],
     getElementById: () => null,
     body: {},
+    hidden: false,
+    addEventListener: () => {},
     documentElement: { style: { setProperty: () => {} } },
   };
   const context = vm.createContext({

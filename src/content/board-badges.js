@@ -1,8 +1,10 @@
-// Finds project board cards, asks the background script who set each card's
-// status field, and renders a badge beside the "repo #123" label.
+// Finds project board cards, asks the background script about them, and draws the person badge,
+// the card colour tags and border, and the copy button.
 const api = typeof browser !== "undefined" && browser.runtime ? browser : chrome;
 const ISSUE_RE = /github\.com\/([^/]+)\/([^/]+)\/issues\/(\d+)(?:$|[?#])/;
 let timer = null;
+let scanning = false;
+let rescan = false;
 
 function notice(text) {
   let n = document.getElementById("qgt-notice");
@@ -48,11 +50,12 @@ function topRow(card, anchor, link) {
   return row === anchor ? null : row;
 }
 
-function tag(cls, text, title) {
+function tag(text, color) {
   const t = document.createElement("span");
-  t.className = `qgt-tag ${cls}`;
+  t.className = "qgt-tag qgt-tag-rule";
   t.textContent = text;
-  if (title) t.title = title;
+  t.title = text;
+  t.style.setProperty("--qgt-rule-tag", color);
   return t;
 }
 
@@ -187,11 +190,7 @@ function render(card, anchor, link, info, statuses, names, features = {}) {
 
   const parts = [];
   if (cls) parts.push(ownerBadge(info, cls, who, color));
-  for (const t of tags) {
-    const el = tag("qgt-tag-rule", t.text, t.text);
-    el.style.setProperty("--qgt-rule-tag", t.color);
-    parts.push(el);
-  }
+  for (const t of tags) parts.push(tag(t.text, t.color));
   if (!parts.length) return;
 
   const row = topRow(card, anchor, link);
@@ -205,7 +204,25 @@ function render(card, anchor, link, info, statuses, names, features = {}) {
   }
 }
 
+// One scan at a time: a scan asked for while one runs happens right after it, once.
 async function scan() {
+  if (scanning) {
+    rescan = true;
+    return;
+  }
+  scanning = true;
+  try {
+    await scanOnce();
+  } finally {
+    scanning = false;
+    if (rescan) {
+      rescan = false;
+      schedule();
+    }
+  }
+}
+
+async function scanOnce() {
   const found = [];
   document.querySelectorAll("[data-board-card-id], [role='row']").forEach((card) => {
     const c = cardInfo(card);
@@ -234,5 +251,8 @@ new MutationObserver((muts) => {
   if (muts.every((m) => [...m.addedNodes].every(ours) && [...m.removedNodes].every(ours))) return;
   schedule();
 }).observe(document.body, { childList: true, subtree: true });
-setInterval(scan, 60 * 1000); // picks up moves made by others and refreshes the "3h" times
+// Every minute, picks up moves made by others and refreshes the times. A hidden tab asks GitHub for
+// nothing; it catches up as soon as it is shown again.
+setInterval(() => { if (!document.hidden) scan(); }, 60 * 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) schedule(); });
 schedule();

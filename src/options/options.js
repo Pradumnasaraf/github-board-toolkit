@@ -137,13 +137,10 @@ function syncFeatures() {
 }
 for (const el of [ui.badgesOn, ui.coloursOn, ui.copyOn]) el.addEventListener("input", syncFeatures);
 
-// --- Highlights: toggle + colour ------------------------------------------------------------------
-
+// A colour swatch shows its colour through a CSS variable.
 function paintSwatch(input) {
   input.closest(".swatch").style.setProperty("--swatch", input.value);
 }
-
-
 
 // --- People: one row per person; stored as "login = Name #colour" lines ----------------------------
 
@@ -164,12 +161,12 @@ function autoColor(login) {
   return AUTO_COLORS[h % AUTO_COLORS.length];
 }
 
-// "Badges appear when someone sets Status to In progress or Review."
+// "A badge shows who set Status to In progress or Review."
 function updateTriggerLine() {
   const field = ui.field.value.trim() || DEFAULTS.field;
   const statuses = [...$("status-tags").querySelectorAll(".tag > span:first-child")].map((t) => t.textContent);
-  const list = statuses.length > 1 ? `${statuses.slice(0, -1).join(", ")} or ${statuses[statuses.length - 1]}` : statuses[0] || "one of these statuses";
-  $("trigger-line").textContent = `Right now: a badge appears when someone sets ${field} to ${list}.`;
+  const list = statuses.length > 1 ? `${statuses.slice(0, -1).join(", ")} or ${statuses[statuses.length - 1]}` : statuses[0] || "a status";
+  $("trigger-line").textContent = `A badge shows who set ${field} to ${list}.`;
 }
 ui.field.addEventListener("input", updateTriggerLine);
 new MutationObserver(updateTriggerLine).observe($("status-tags"), { childList: true });
@@ -219,8 +216,7 @@ function serializePeople() {
 
 $("add-person").addEventListener("click", () => addPersonRow().querySelector(".p-login").focus());
 
-// --- Card colour rules: Label or field, how it matches, value; stored as [{ target, op, value, text, color }]
-// op: "is", "not", "starts" (starts with), "any" (has any value, no value box needed).
+// --- Card colour rules: [{ target, op, value, text, color, showValue }] ----------------------------------
 
 const RULE_COLORS = ["#0ea5e9", "#14b8a6", "#eab308", "#ec4899", "#22c55e", "#64748b"];
 
@@ -230,19 +226,11 @@ function freeRuleColor() {
   return RULE_COLORS.find((c) => !used.has(c)) || RULE_COLORS[ui.rules.children.length % RULE_COLORS.length];
 }
 
-// Rules saved before the three-part form kept one "match" string: a label, or "Field = value".
-function ruleParts(rule) {
-  if (typeof rule.match !== "string" || typeof rule.target === "string") {
-    return { target: rule.target || "", op: ["is", "not", "starts", "any"].includes(rule.op) ? rule.op : "is", value: rule.value || "" };
-  }
-  const m = String(rule.match).match(/^(.+?)\s*=\s*(.+)$/);
-  return m ? { target: m[1].trim(), op: "is", value: m[2].trim() } : { target: "Label", op: "is", value: String(rule.match).trim() };
-}
-
 // What the first box points at decides the rest of the row:
 // - a label or a fixed-choice field: "is" / "is not" and a value picked from its choices;
 // - a free-text field (like Customer): "has any value", or "is" with a typed value (no list to pick from);
 // - unknown (board not loaded yet, or typed by hand): every way to match, so nothing is lost.
+// "starts" only appears on a rule converted from the old P0 setting, until it becomes a plain value.
 const OP_LABELS = { is: "is", not: "is not", starts: "starts with", any: "has any value" };
 
 function targetKind(name) {
@@ -256,8 +244,7 @@ function targetKind(name) {
 
 function opsFor(kind, current) {
   const ops = kind === "text" ? ["any", "is"] : kind === "label" || kind === "select" ? ["is", "not"] : ["is", "not", "any"];
-  // A saved "starts with" rule keeps its choice until it can be turned into a plain value.
-  if (current === "starts" && !ops.includes("starts")) ops.push("starts");
+  if (current === "starts") ops.push("starts");
   return ops;
 }
 
@@ -270,12 +257,11 @@ function addRuleRow(rule = {}) {
   const color = row.querySelector(".r-color");
   const preview = row.querySelector(".chip-preview");
   const show = row.querySelector(".r-show-value");
-  const parts = ruleParts(rule);
-  target.value = parts.target;
-  value.value = parts.value;
+  target.value = rule.target || "";
+  value.value = rule.value || "";
   text.value = rule.text || "";
   color.value = rule.color || freeRuleColor();
-  let wanted = parts.op;
+  let wanted = OP_LABELS[rule.op] ? rule.op : "is";
   // "Show value" follows the way to match until it is ticked or unticked by hand.
   let showTouched = typeof rule.showValue === "boolean";
   show.checked = showTouched ? rule.showValue : wanted === "any";
@@ -283,9 +269,10 @@ function addRuleRow(rule = {}) {
   const sync = () => {
     paintSwatch(color);
     row.style.setProperty("--swatch", color.value);
+    // "Has any value" needs no value box; the match box takes its place.
     const any = op.value === "any";
+    row.classList.toggle("any", any);
     value.disabled = any;
-    value.placeholder = any ? "Tag shows the card's value" : "Value";
     if (any) value.value = "";
     const v = value.value.trim();
     const base = text.value.trim() || (any ? target.value.trim() : op.value === "not" && v ? `Not ${v}` : v);
@@ -382,7 +369,7 @@ $("add-rule").addEventListener("click", () => addRuleRow().querySelector(".r-tar
 // --- Dropdowns: names and values the board uses, so they are picked instead of typed ----------------
 // Any input with data-options="<kind>" gets a dropdown. One list element is reused for all of them.
 
-let board = null; // { labels, fields: { name: [values] }, repos, logins }
+let board = null; // { labels, fields: { name: [values] }, fieldTypes, boardStatus, repos, logins, people }
 let boardState = "idle"; // idle | loading | ready | empty | error
 let boardError = "";
 
@@ -451,7 +438,7 @@ function render() {
   shown = [];
   if (boardState === "loading" || boardState === "idle") list.append(note("Loading from your board…"));
   else if (boardState === "error") list.append(note(`Could not load choices: ${boardError}`));
-  else if (boardState === "empty") list.append(note("Connect GitHub and save your board to get choices."));
+  else if (boardState === "empty") list.append(note("Connect GitHub and save your board first."));
   else {
     // Chips already in a status or repository box are not offered again.
     const taken = new Set([...(openBox.closest(".tags")?.querySelectorAll(".tag > span:first-child") || [])].map((t) => t.textContent.toLowerCase()));
@@ -462,7 +449,7 @@ function render() {
     shown = shown.slice(0, 200);
     const needsTarget = kind === "value" && !openBox.closest(".rule")?.querySelector(".r-target").value.trim();
     if (needsTarget) list.append(note("Pick a label or field first."));
-    else if (!shown.length) list.append(note(all.length ? "No match. You can still type your own." : "Nothing on your board yet. You can still type your own."));
+    else if (!shown.length) list.append(note(all.length ? "No match. You can type your own." : "Nothing on your board yet."));
     shown.forEach((v, i) => {
       const li = document.createElement("li");
       li.id = `suggest-${i}`;
@@ -562,9 +549,9 @@ api.storage.onChanged.addListener((changes, area) => {
 
 function fill(s) {
   ui.token.value = s.token || "";
-  const [org = "", board = ""] = String(s.project || DEFAULTS.project).split("/");
+  const [org = "", number = ""] = String(s.project || DEFAULTS.project).split("/");
   ui.org.value = org;
-  ui.board.value = board;
+  ui.board.value = number;
 
   let repos = splitList(s.hiddenRepos ?? DEFAULTS.hiddenRepos);
   let extra = s.basketExtra ?? DEFAULTS.basketExtra;
@@ -589,20 +576,20 @@ function fill(s) {
 
 $("save").addEventListener("click", async () => {
   const org = ui.org.value.trim();
-  const board = ui.board.value.trim();
-  if (!/^[A-Za-z0-9-]+$/.test(org)) return say(ui.saveResult, "Add the organization, for example acme.", false);
-  if (!/^\d+$/.test(board)) return say(ui.saveResult, "The board number is the number at the end of the board link, for example 15.", false);
+  const number = ui.board.value.trim();
+  if (!/^[A-Za-z0-9-]+$/.test(org)) return say(ui.saveResult, "Add the organization.", false);
+  if (!/^\d+$/.test(number)) return say(ui.saveResult, "Add the board number: the number at the end of the board link.", false);
   const statuses = statusTags.get();
   if (!statuses.length) return say(ui.saveResult, "Add at least one status.", false);
   const unfinished = unfinishedRules();
   if (unfinished.length) {
     unfinished[0].querySelector(unfinished[0].querySelector(".r-target").value.trim() ? ".r-value" : ".r-target").focus();
-    return say(ui.saveResult, "Finish or remove the rule marked in red: it needs a label or field, and a value unless it is Has any value.", false);
+    return say(ui.saveResult, "Finish or remove the rule in red.", false);
   }
 
   await api.storage.local.set({
     token: ui.token.value.trim(),
-    project: `${org}/${board}`,
+    project: `${org}/${number}`,
     hiddenRepos: repoTags.get().map((r) => fullRepo(r, org)).join(", "),
     basketExtra: ui.extraFilter.value.trim(),
     statuses: statuses.join(", "),
@@ -614,12 +601,12 @@ $("save").addEventListener("click", async () => {
     copyOn: ui.copyOn.checked,
   });
   await api.storage.local.remove(["basketFilter", ...QGT_LEGACY_KEYS]);
-  say(ui.saveResult, ui.token.value.trim() ? "Saved. Reload the board to see it." : "Saved. Connect GitHub to see anything.", Boolean(ui.token.value.trim()));
+  say(ui.saveResult, ui.token.value.trim() ? "Saved. Reload the board." : "Saved. Connect GitHub next.", Boolean(ui.token.value.trim()));
 });
 
 $("reset").addEventListener("click", () => {
   fill({ token: ui.token.value });
-  say(ui.saveResult, "Defaults restored. Save to keep them.", true);
+  say(ui.saveResult, "Defaults back. Save to keep them.", true);
 });
 
 // --- Token ----------------------------------------------------------------------------------------

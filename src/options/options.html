@@ -22,7 +22,7 @@
     <section class="panel attention" id="site-access" hidden>
       <div class="panel-head">
         <h2>Allow access to GitHub</h2>
-        <p>This browser asks for site access separately. Without it the badges and My cards stay empty.</p>
+        <p>Your browser needs permission before the extension can work on GitHub.</p>
       </div>
       <button class="btn primary" id="grant" type="button">Allow access</button>
     </section>
@@ -31,7 +31,7 @@
       <div class="panel-head">
         <span class="step">01</span>
         <h2>Connect GitHub</h2>
-        <p>Paste a GitHub token. It stays in this browser and is only sent to GitHub.</p>
+        <p>Paste a GitHub token. It stays in this browser.</p>
       </div>
       <label class="field">
         <span class="label">Token</span>
@@ -41,7 +41,7 @@
           <button class="btn" id="test" type="button">Connect</button>
         </span>
       </label>
-      <p class="help">Quickest: run <code>gh auth token | pbcopy</code> in a terminal, then paste here.</p>
+      <p class="help">Quick way: run <code>gh auth token | pbcopy</code> and paste.</p>
       <p class="result" id="token-result" role="status"></p>
     </section>
 
@@ -49,7 +49,7 @@
       <div class="panel-head">
         <span class="step">02</span>
         <h2>Your board</h2>
-        <p>Which GitHub project board to read. Tip: paste the board link into either box.</p>
+        <p>The board to read. You can paste its link.</p>
       </div>
       <div class="pair">
         <label class="field">
@@ -68,13 +68,13 @@
           <div class="tags" id="repo-tags" role="list" aria-labelledby="repos-label">
             <input id="repo-input" data-options="repo" type="text" spellcheck="false" autocomplete="off" placeholder="Add a repository" aria-labelledby="repos-label">
           </div>
-          <p class="help">Cards from these repositories never show up in My cards.</p>
+          <p class="help">Left out of My cards.</p>
         </div>
         <label class="field">
           <span class="label">Extra filter</span>
           <input id="extra-filter" type="text" spellcheck="false" autocomplete="off" placeholder="label:bug">
         </label>
-        <p class="help">Anything the board's filter bar accepts.</p>
+        <p class="help">Same syntax as the board's filter bar.</p>
       </details>
     </section>
 
@@ -83,9 +83,9 @@
         <span class="step">03</span>
         <div class="head-row">
           <h2>Who's on it</h2>
-          <label class="switch" title="Show badges on the board"><input type="checkbox" id="badges-on" role="switch" aria-label="Show badges on the board"><span></span></label>
+          <label class="switch" title="Show badges"><input type="checkbox" id="badges-on" role="switch" aria-label="Show badges"><span></span></label>
         </div>
-        <p>A badge on each card with the person who last moved it to one of your statuses. My cards in the toolbar uses the same field and statuses, even with badges off.</p>
+        <p>Shows who is working on each card. My cards uses these settings too.</p>
       </div>
       <div class="feature-body">
         <label class="field">
@@ -97,11 +97,11 @@
           <div class="tags" id="status-tags" role="list" aria-labelledby="statuses-label">
             <input id="status-input" data-options="status" type="text" spellcheck="false" autocomplete="off" placeholder="Add a status" aria-labelledby="statuses-label">
           </div>
-          <p class="help"><span id="trigger-line"></span> The first status also drives the number on the toolbar icon.</p>
+          <p class="help"><span id="trigger-line"></span> The first status sets the number on the toolbar icon.</p>
         </div>
         <div class="sub-block">
           <strong class="sub">Names and colours</strong>
-          <p class="help">Optional. Everyone gets a badge with their GitHub first name and an automatic colour. Add someone only to change theirs.</p>
+          <p class="help">Optional. Change how someone's badge looks.</p>
           <div class="people-head" aria-hidden="true"><span></span><span>GitHub login</span><span>Shown as</span><span>Preview</span><span></span></div>
           <div class="people" id="people" role="list"></div>
           <button class="btn add" id="add-person" type="button"><span aria-hidden="true">+</span> Add person</button>
@@ -123,13 +123,13 @@
         <span class="step">04</span>
         <div class="head-row">
           <h2>Card colours</h2>
-          <label class="switch" title="Colour cards on the board"><input type="checkbox" id="colours-on" role="switch" aria-label="Colour cards on the board"><span></span></label>
+          <label class="switch" title="Colour cards"><input type="checkbox" id="colours-on" role="switch" aria-label="Colour cards"><span></span></label>
         </div>
-        <p>A coloured border and a tag on the cards that match your rules, on the board and in My cards.</p>
+        <p>Colour cards that match a rule. The first match sets the border.</p>
       </div>
       <div class="feature-body">
         <div class="rules-block">
-          <p class="help">Pick a label or a field. Labels and fields with fixed choices take a value from their list. Free-text fields, like Customer, match any value or one you type, and <em>Show value</em> adds the card's value to the tag, like <code>Customer · Globex</code>. The first matching rule colours the border.</p>
+          <div class="rules-head" aria-hidden="true"><span></span><span>Label or field</span><span>Match</span><span>Value</span><span></span></div>
           <div class="rules" id="rules" role="list"></div>
           <button class="btn add" id="add-rule" type="button"><span aria-hidden="true">+</span> Add rule</button>
         </div>
@@ -142,7 +142,7 @@
             </select>
             <input type="text" class="r-value" data-options="value" spellcheck="false" autocomplete="off" placeholder="Value" aria-label="Value">
             <button class="icon-x" type="button" aria-label="Remove rule">×</button>
-            <input type="text" class="r-text" spellcheck="false" autocomplete="off" placeholder="Tag text (optional)" aria-label="Tag text">
+            <input type="text" class="r-text" spellcheck="false" autocomplete="off" placeholder="Tag (optional)" aria-label="Tag">
             <label class="check r-show"><input type="checkbox" class="r-show-value"><span>Show value</span></label>
             <span class="chip-preview" aria-hidden="true"></span>
           </div>
@@ -155,9 +155,9 @@
         <span class="step">05</span>
         <div class="head-row">
           <h2>Copy link</h2>
-          <label class="switch" title="Show the copy button"><input type="checkbox" id="copy-on" role="switch" aria-label="Show the copy button"><span></span></label>
+          <label class="switch" title="Show copy button"><input type="checkbox" id="copy-on" role="switch" aria-label="Show copy button"><span></span></label>
         </div>
-        <p>A small button after <code>repo #123</code> that copies the issue link and shows a short message.</p>
+        <p>A button to copy each card's link.</p>
       </div>
     </section>
 
@@ -168,7 +168,7 @@
 
   <footer class="savebar">
     <p id="save-result" role="status"></p>
-    <button class="btn ghost" id="reset" type="button">Reset to defaults</button>
+    <button class="btn ghost" id="reset" type="button">Reset</button>
     <button class="btn primary" id="save" type="button">Save</button>
   </footer>
 

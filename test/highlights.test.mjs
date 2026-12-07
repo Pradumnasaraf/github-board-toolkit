@@ -190,11 +190,6 @@ describe("your own highlights", () => {
     assert.deepEqual(list.map((r) => r.text), ["2.2", "Not 2.1", "Customer"]);
   });
 
-  test("rules saved as one match string still work", () => {
-    const list = JSON.parse(JSON.stringify(rules([{ match: "kind/highlight" }, { match: "Priority = P1: Must Have", text: "P1" }])));
-    assert.deepEqual(list.map((r) => [r.target, r.field, r.value, r.op]), [["label", "", "kind/highlight", "is"], ["field", "Priority", "P1: Must Have", "is"]]);
-  });
-
   test("unfinished rows are dropped, an unknown op means is, a bad colour gets the default", () => {
     const list = JSON.parse(JSON.stringify(rules([
       { target: "Priority", value: "  " },

@@ -225,3 +225,38 @@ describe("suggestions for the settings", () => {
     assert.equal(gh.calls.length, 0);
   });
 });
+
+describe("fewer GitHub calls", () => {
+  const board = (nodes = []) => ({ organization: { projectV2: { url: "u", field: null, items: { pageInfo: { hasNextPage: false }, nodes } } } });
+
+  test("card lookups ask for labels and fields only when a rule reads them", async () => {
+    const queryFor = async (highlights) => {
+      const gh = fakeGitHub(() => ({ i0: { issue: issue({ events: [event("Status", "Todo", "sam", "2026-12-01T00:00:00Z")] }) } }));
+      const { send } = loadServiceWorker({ storage: { token: "t", highlights }, fetch: gh.fetch });
+      await send({ type: "lookup", keys: ["acme-labs/api#1"] });
+      return gh.calls[0].query;
+    };
+    const none = await queryFor([]);
+    assert.ok(!none.includes("labels(") && !none.includes("issueFieldValues"));
+    const label = await queryFor([{ target: "Label", value: "bug" }]);
+    assert.ok(label.includes("labels(") && !label.includes("issueFieldValues"));
+    const field = await queryFor([{ target: "Priority", value: "P1" }]);
+    assert.ok(!field.includes("labels(") && field.includes("issueFieldValues"));
+  });
+
+  test("the settings dropdowns read the board once and reuse it", async () => {
+    const gh = fakeGitHub(() => board([{ content: { number: 1, repository: { nameWithOwner: "acme-labs/api" }, labels: { nodes: [{ name: "bug" }] } } }]));
+    const { send } = loadServiceWorker({ storage: { token: "t", project: "acme-labs/7" }, fetch: gh.fetch });
+    await send({ type: "suggestions" });
+    const after = gh.calls.length;
+    await send({ type: "suggestions" });
+    assert.equal(gh.calls.length, after);
+  });
+
+  test("My cards asked for twice at once makes one set of requests", async () => {
+    const gh = fakeGitHub((q) => (q.includes("viewer") ? { viewer: { login: "me" } } : board()));
+    const { send } = loadServiceWorker({ storage: { token: "t", project: "acme-labs/7" }, fetch: gh.fetch });
+    await Promise.all([send({ type: "basket", force: true }), send({ type: "basket", force: true })]);
+    assert.equal(gh.calls.filter((c) => c.query.includes("items(first: 100")).length, 1);
+  });
+});

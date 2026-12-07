@@ -24,7 +24,6 @@ function el(tag, cls, text) {
   return e;
 }
 
-
 // Icons live as <template> elements in popup.html, so no markup is ever built from strings.
 function state(icon, title, text, action) {
   const box = el("div", "state");
@@ -57,11 +56,11 @@ function render(data) {
   stats.replaceChildren();
   if (data.error === "no-token") {
     $("who").textContent = "Not connected";
-    return state("key", "Connect GitHub", "Add a GitHub token in the settings to see the cards you hold.", { label: "Open settings", run: openSettings });
+    return state("key", "Connect GitHub", "Add a GitHub token in the settings.", { label: "Open settings", run: openSettings });
   }
   if (data.error === "no-board") {
     $("who").textContent = "No board yet";
-    return state("empty", "Pick your board", "Add your organization and board number in the settings.", { label: "Open settings", run: openSettings });
+    return state("empty", "Pick your board", "Add your board in the settings.", { label: "Open settings", run: openSettings });
   }
   if (data.error) {
     $("who").textContent = "Something went wrong";
@@ -87,7 +86,7 @@ function render(data) {
   });
 
   const total = data.groups.reduce((n, g) => n + g.items.length, 0);
-  if (!total) return state("empty", "No cards right now", "Nothing on the board is held by you right now.");
+  if (!total) return state("empty", "No cards right now", "You are not on any card right now.");
 
   const frag = document.createDocumentFragment();
   const tpl = $("row-tpl");

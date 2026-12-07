@@ -8,7 +8,8 @@ const CARD_TTL_MS = 2 * 60 * 1000;
 const BASKET_TTL_MS = 60 * 1000;
 const BATCH = 10;
 const CONCURRENCY = 4;
-const MAX_BASKET_ITEMS = 500;
+const SUGGEST_TTL_MS = 10 * 60 * 1000;
+const MAX_ITEMS = 500;
 const ALARM = "refresh-basket";
 const ALARM_MINUTES = 5;
 
@@ -17,10 +18,17 @@ if (typeof importScripts === "function") importScripts("../shared/defaults.js");
 /* global QGT_DEFAULTS, QGT_LEGACY_KEYS, qgtLegacyRules */
 const DEFAULTS = QGT_DEFAULTS;
 
-// In-memory caches. A service worker can be stopped at any time, which only costs a refetch.
-const cardCache = new Map(); // "<field>|owner/repo#n" -> { ts, status, login, at }
+// In-memory caches, all cleared when the settings change. A service worker can be stopped at any
+// time, which only costs a refetch. The running promises let callers that arrive at the same time
+// share one set of requests.
+const cardCache = new Map(); // "owner/repo#n" -> { ts, status, login, name, at, tags }
 let basketCache = null; // { ts, data }
+let basketRun = null;
+let suggestCache = null; // { ts, data }
+let suggestRun = null;
 let viewerLogin = null;
+// Bumped on every settings change, so an answer that was already on its way is not cached.
+let generation = 0;
 
 function parseList(raw) {
   return String(raw || "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -36,22 +44,18 @@ function parseNames(raw) {
   return out;
 }
 
-// Card colour rules from the settings: { target, op, value, text, color }.
-// target is "Label" or a field name. op: "is", "not", "starts" (starts with), "any" (has any value).
-// showValue adds the card's field value to the tag ("Customer · Globex"); it defaults to on for "any".
-// Rules saved before the three-part form kept one "match" string (a label, or "Field = value").
+// Card colour rules from the settings: { target, op, value, text, color, showValue }.
+// target is "Label" or a field name. op: "is", "not", "any" (has any value), or "starts" (starts with),
+// which only rules converted from the old P0 setting use. showValue adds the card's field value to
+// the tag ("Customer · Globex"); it defaults to on for "any".
 const RULE_OPS = ["is", "not", "starts", "any"];
 function parseRules(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
   for (const r of raw) {
     if (!r || typeof r !== "object") continue;
-    let target = typeof r.target === "string" ? r.target.trim() : "";
-    let value = typeof r.value === "string" ? r.value.trim() : "";
-    if (!target && typeof r.match === "string" && r.match.trim()) {
-      const m = String(r.match).trim().match(/^(.+?)\s*=\s*(.+)$/);
-      [target, value] = m ? [m[1].trim(), m[2].trim()] : ["Label", String(r.match).trim()];
-    }
+    const target = typeof r.target === "string" ? r.target.trim() : "";
+    const value = typeof r.value === "string" ? r.value.trim() : "";
     const op = RULE_OPS.includes(r.op) ? r.op : "is";
     if (!target || (op !== "any" && !value)) continue;
     const color = /^#[0-9a-fA-F]{6}$/.test(r.color) ? r.color : "#0ea5e9";
@@ -107,26 +111,31 @@ async function graphql(token, query, variables = {}) {
 
 // --- Who set each card's status --------------------------------------------------------------
 
-const ISSUE_FIELDS = `labels(first: 30) { nodes { name } }
-issueFieldValues(first: 30) { nodes {
+const LABELS = "labels(first: 30) { nodes { name } }";
+const FIELD_VALUES = `issueFieldValues(first: 30) { nodes {
   ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } }
   ... on IssueFieldTextValue { value field { ... on IssueFieldText { name } } }
-} }
-timelineItems(last: 100, itemTypes: [ISSUE_FIELD_CHANGED_EVENT, ISSUE_FIELD_ADDED_EVENT, PROJECT_V2_ITEM_STATUS_CHANGED_EVENT]) { nodes {
+} }`;
+const TIMELINE = `timelineItems(last: 100, itemTypes: [ISSUE_FIELD_CHANGED_EVENT, ISSUE_FIELD_ADDED_EVENT, PROJECT_V2_ITEM_STATUS_CHANGED_EVENT]) { nodes {
   ... on ProjectV2ItemStatusChangedEvent { createdAt status actor { login ... on User { name } } project { number owner { ... on Organization { login } ... on User { login } } } }
   ... on IssueFieldChangedEvent { createdAt newValue actor { login ... on User { name } } issueField { ... on IssueFieldSingleSelect { name } } }
   ... on IssueFieldAddedEvent { createdAt value actor { login ... on User { name } } issueField { ... on IssueFieldSingleSelect { name } } }
 } }`;
 
+// Labels and field values are asked for only when a rule reads them.
+function issueFields(rules = []) {
+  return [rules.some((r) => r.target === "label") && LABELS, rules.some((r) => r.target === "field") && FIELD_VALUES, TIMELINE].filter(Boolean).join("\n");
+}
+
 // Owner, repository and number come from page links, so they go in as GraphQL variables, never into the query text.
-function batchQuery(keys) {
+function batchQuery(keys, fields = issueFields()) {
   const defs = [];
   const parts = [];
   const variables = {};
   keys.forEach((k, i) => {
     const [, owner, repo, num] = k.match(/^([^/]+)\/([^#]+)#(\d+)$/);
     defs.push(`$o${i}: String!, $r${i}: String!, $n${i}: Int!`);
-    parts.push(`i${i}: repository(owner: $o${i}, name: $r${i}) { issue(number: $n${i}) { ${ISSUE_FIELDS} } }`);
+    parts.push(`i${i}: repository(owner: $o${i}, name: $r${i}) { issue(number: $n${i}) { ${fields} } }`);
     Object.assign(variables, { [`o${i}`]: owner, [`r${i}`]: repo, [`n${i}`]: Number(num) });
   });
   return { query: `query(${defs.join(", ")}) { ${parts.join("\n")} }`, variables };
@@ -194,12 +203,13 @@ function summarize(issue, settings) {
 // Small batches avoid most of it, and any empty answer is asked again on its own batch before it is trusted.
 async function fetchChanges(keys, settings) {
   const { token } = settings;
+  const fields = issueFields(settings.rules);
   const out = {};
   const chunks = [];
   for (let i = 0; i < keys.length; i += BATCH) chunks.push(keys.slice(i, i + BATCH));
   const empty = [];
   await runLimited(chunks, CONCURRENCY, async (chunk) => {
-    const { query, variables } = batchQuery(chunk);
+    const { query, variables } = batchQuery(chunk, fields);
     const data = await graphql(token, query, variables);
     chunk.forEach((k, j) => {
       const issue = data[`i${j}`]?.issue;
@@ -208,7 +218,7 @@ async function fetchChanges(keys, settings) {
     });
   });
   await runLimited(empty, CONCURRENCY, async (k) => {
-    const { query, variables } = batchQuery([k]);
+    const { query, variables } = batchQuery([k], fields);
     const data = await graphql(token, query, variables);
     out[k] = summarize(data.i0?.issue, settings);
   });
@@ -224,20 +234,21 @@ async function runLimited(items, limit, fn) {
 }
 
 async function lookupCards(keys, settings) {
-  const { field } = settings;
+  const gen = generation;
   const now = Date.now();
+  for (const [k, c] of cardCache) if (now - c.ts >= CARD_TTL_MS) cardCache.delete(k);
   const result = {};
   const missing = [];
   for (const k of new Set(keys)) {
     if (!/^[^/]+\/[^#]+#\d+$/.test(k)) continue;
-    const c = cardCache.get(`${field}|${k}`);
-    if (c && now - c.ts < CARD_TTL_MS) result[k] = c;
+    const c = cardCache.get(k);
+    if (c) result[k] = c;
     else missing.push(k);
   }
   const fresh = await fetchChanges(missing, settings);
   for (const [k, v] of Object.entries(fresh)) {
     const entry = { ts: now, ...v };
-    cardCache.set(`${field}|${k}`, entry);
+    if (gen === generation) cardCache.set(k, entry);
     result[k] = entry;
   }
   return result;
@@ -285,29 +296,27 @@ issueFieldValues(first: 30) { nodes {
   ... on IssueFieldTextValue { value field { ... on IssueFieldText { name } } }
 } }`);
 
-async function projectItems(settings, q, baseQuery = ITEMS_QUERY) {
-  const { token, owner, number } = settings;
+// A board belongs to an organization or a user. Ask as an organization first, then once as a user.
+async function boardQuery(settings, query, variables) {
+  const vars = { owner: settings.owner, number: settings.number, ...variables };
+  try {
+    const data = await graphql(settings.token, query, vars);
+    if (data.organization?.projectV2) return data.organization.projectV2;
+  } catch (e) {
+    if (!/organization/i.test(String(e.message))) throw e;
+  }
+  const data = await graphql(settings.token, query.replace("organization(login: $owner)", "user(login: $owner)"), vars);
+  if (!data.user?.projectV2) throw new Error(`Project ${settings.owner}/${settings.number} not found, or the token cannot read it.`);
+  return data.user.projectV2;
+}
+
+async function projectItems(settings, q, query = ITEMS_QUERY) {
   const out = [];
-  let url;
   let after = null;
-  let query = baseQuery;
   for (;;) {
-    let project;
-    try {
-      const data = await graphql(token, query, { owner, number, q, after });
-      project = data.organization?.projectV2 ?? data.user?.projectV2;
-    } catch (e) {
-      // Not an organization: retry once as a user project.
-      if (query === baseQuery && /organization/i.test(String(e.message))) {
-        query = baseQuery.replace("organization(login: $owner)", "user(login: $owner)");
-        continue;
-      }
-      throw e;
-    }
-    if (!project) throw new Error(`Project ${owner}/${number} not found, or the token cannot read it.`);
-    url = project.url;
+    const project = await boardQuery(settings, query, { q, after });
     for (const n of project.items.nodes) if (n.content?.number) out.push(n.content);
-    if (!project.items.pageInfo.hasNextPage || out.length >= MAX_BASKET_ITEMS) return { items: out, url };
+    if (!project.items.pageInfo.hasNextPage || out.length >= MAX_ITEMS) return { items: out, url: project.url };
     after = project.items.pageInfo.endCursor;
   }
 }
@@ -345,21 +354,25 @@ async function setBadge(data) {
   });
 }
 
-async function basket(force = false) {
-  if (!force && basketCache && Date.now() - basketCache.ts < BASKET_TTL_MS) return basketCache.data;
-  let data;
-  try {
-    data = await buildBasket();
-  } catch (e) {
-    data = { error: String(e.message || e) };
-  }
-  if (!data.error) {
-    basketCache = { ts: Date.now(), data };
-    // A snapshot in session storage lets the popup paint instantly, even after the worker restarts.
-    await api.storage.session?.set({ basketSnapshot: data });
-  }
-  await setBadge(data);
-  return data;
+function basket(force = false) {
+  if (!force && basketCache && Date.now() - basketCache.ts < BASKET_TTL_MS) return Promise.resolve(basketCache.data);
+  basketRun ??= (async () => {
+    const gen = generation;
+    let data;
+    try {
+      data = await buildBasket();
+    } catch (e) {
+      data = { error: String(e.message || e) };
+    }
+    if (!data.error && gen === generation) {
+      basketCache = { ts: Date.now(), data };
+      // A snapshot in session storage lets the popup paint instantly, even after the worker restarts.
+      await api.storage.session?.set({ basketSnapshot: data });
+    }
+    await setBadge(data);
+    return data;
+  })().finally(() => { basketRun = null; });
+  return basketRun;
 }
 
 // --- Suggestions for the settings page -------------------------------------------------------
@@ -372,19 +385,24 @@ const STATUS_FIELD_QUERY = `query($owner: String!, $number: Int!) {
 }`;
 
 async function boardStatusOptions(settings) {
-  const vars = { owner: settings.owner, number: settings.number };
-  let data;
-  try {
-    data = await graphql(settings.token, STATUS_FIELD_QUERY, vars);
-  } catch (e) {
-    if (!/organization/i.test(String(e.message))) throw e;
-    data = await graphql(settings.token, STATUS_FIELD_QUERY.replace("organization(login: $owner)", "user(login: $owner)"), vars);
-  }
-  const field = (data.organization ?? data.user)?.projectV2?.field;
+  const field = (await boardQuery(settings, STATUS_FIELD_QUERY)).field;
   return field?.options ? { name: field.name, values: field.options.map((o) => o.name) } : null;
 }
 
-async function suggestions() {
+// Reading the whole board is the largest request, so the answer is kept for 10 minutes.
+function suggestions() {
+  if (suggestCache && Date.now() - suggestCache.ts < SUGGEST_TTL_MS) return Promise.resolve(suggestCache.data);
+  const gen = generation;
+  suggestRun ??= readSuggestions()
+    .then((data) => {
+      if (!data.error && data.ready && gen === generation) suggestCache = { ts: Date.now(), data };
+      return data;
+    })
+    .finally(() => { suggestRun = null; });
+  return suggestRun;
+}
+
+async function readSuggestions() {
   const settings = await getSettings();
   const empty = { labels: [], fields: {}, repos: [], logins: [], people: [] };
   if (!settings.token || !settings.owner || !Number.isInteger(settings.number)) return empty;
@@ -420,6 +438,7 @@ async function suggestions() {
     // The board's own Status column, in the board's order (Todo, In progress, Done). Kept apart from the
     // issue fields: badges can follow it, but highlight rules only read issue fields and labels.
     out.boardStatus = await boardStatusOptions(settings).catch(() => null);
+    out.ready = true;
     return out;
   } catch (e) {
     return { ...empty, error: String(e.message || e) };
@@ -457,11 +476,16 @@ function ensureAlarm() {
 api.runtime.onInstalled.addListener(ensureAlarm);
 api.runtime.onStartup.addListener(ensureAlarm);
 api.alarms.onAlarm.addListener((a) => { if (a.name === ALARM) basket(true); });
+// One Save writes and removes several keys; the refresh waits a moment so it runs once.
+let refreshTimer = null;
 api.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
+  generation++;
   cardCache.clear();
   basketCache = null;
+  suggestCache = null;
   if (changes.token) viewerLogin = null;
   api.storage.session?.remove("basketSnapshot");
-  basket(true);
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => basket(true), 300);
 });
