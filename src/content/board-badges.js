@@ -3,6 +3,8 @@
 const api = typeof browser !== "undefined" && browser.runtime ? browser : chrome;
 const ISSUE_RE = /github\.com\/([^/]+)\/([^/]+)\/issues\/(\d+)(?:$|[?#])/;
 let timer = null;
+let waitingSince = 0;
+let drawn = false;
 let scanning = false;
 let rescan = false;
 
@@ -229,20 +231,37 @@ async function scanOnce() {
     if (c) found.push({ card, ...c });
   });
   if (!found.length) return;
-  let resp;
+  const keys = [...new Set(found.map((f) => f.key))];
+  const draw = (resp) => {
+    for (const f of found) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {}, resp?.features || {});
+  };
   try {
-    resp = await api.runtime.sendMessage({ type: "lookup", keys: [...new Set(found.map((f) => f.key))] });
+    // The first time, draw what the extension already knows straight away, then the fresh answer.
+    if (!drawn) {
+      drawn = true;
+      const cached = await api.runtime.sendMessage({ type: "lookupCached", keys });
+      if (Object.keys(cached?.result || {}).length) draw(cached);
+    }
+    const resp = await api.runtime.sendMessage({ type: "lookup", keys });
+    if (resp?.error === "no-token") return notice("no GitHub token yet. Click here to add one.");
+    notice(resp?.error || null);
+    draw(resp);
   } catch {
-    return notice("the extension was updated. Reload this page.");
+    notice("the extension was updated. Reload this page.");
   }
-  if (resp?.error === "no-token") return notice("no GitHub token yet. Click here to add one.");
-  notice(resp?.error || null);
-  for (const f of found) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {}, resp?.features || {});
 }
 
+// Waits for GitHub to stop redrawing the board, but never more than a second, and only briefly the
+// first time so cards are drawn soon after the page loads.
 function schedule() {
   clearTimeout(timer);
-  timer = setTimeout(scan, 400);
+  const now = Date.now();
+  waitingSince ||= now;
+  const wait = now - waitingSince >= 1000 ? 0 : drawn ? 400 : 100;
+  timer = setTimeout(() => {
+    waitingSince = 0;
+    scan();
+  }, wait);
 }
 
 const OURS = ["qgt-badge", "qgt-tag", "qgt-line", "qgt-copy"];

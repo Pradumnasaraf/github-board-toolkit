@@ -4,7 +4,8 @@
 const api = typeof browser !== "undefined" && browser.runtime ? browser : chrome;
 
 const GRAPHQL_URL = "https://api.github.com/graphql";
-const CARD_TTL_MS = 2 * 60 * 1000;
+const CARD_TTL_MS = 2 * 60 * 1000; // after this a card is asked again
+const CARD_KEEP_MS = 30 * 60 * 1000; // until this an old answer can still be drawn while a fresh one loads
 const BASKET_TTL_MS = 60 * 1000;
 const BATCH = 10;
 const CONCURRENCY = 4;
@@ -21,7 +22,11 @@ const DEFAULTS = QGT_DEFAULTS;
 // In-memory caches, all cleared when the settings change. A service worker can be stopped at any
 // time, which only costs a refetch. The running promises let callers that arrive at the same time
 // share one set of requests.
+// Card answers are also copied to session storage (cleared when the browser closes), so a board
+// reload can draw at once even after the worker was stopped.
 const cardCache = new Map(); // "owner/repo#n" -> { ts, status, login, name, at, tags }
+let cardCacheLoaded = false;
+let cardSaveTimer = null;
 let basketCache = null; // { ts, data }
 let basketRun = null;
 let suggestCache = null; // { ts, data }
@@ -233,16 +238,35 @@ async function runLimited(items, limit, fn) {
   await Promise.all(workers);
 }
 
+async function loadCardCache() {
+  if (cardCacheLoaded) return;
+  cardCacheLoaded = true;
+  const { cards } = (await api.storage.session?.get("cards")) || {};
+  for (const [k, c] of Object.entries(cards || {})) if (!cardCache.has(k)) cardCache.set(k, c);
+}
+
+function saveCardCache() {
+  clearTimeout(cardSaveTimer);
+  cardSaveTimer = setTimeout(() => api.storage.session?.set({ cards: Object.fromEntries(cardCache) }), 500);
+}
+
+function pruneCardCache(now) {
+  for (const [k, c] of cardCache) if (now - c.ts >= CARD_KEEP_MS) cardCache.delete(k);
+}
+
+const isKey = (k) => /^[^/]+\/[^#]+#\d+$/.test(k);
+
 async function lookupCards(keys, settings) {
   const gen = generation;
+  await loadCardCache();
   const now = Date.now();
-  for (const [k, c] of cardCache) if (now - c.ts >= CARD_TTL_MS) cardCache.delete(k);
+  pruneCardCache(now);
   const result = {};
   const missing = [];
   for (const k of new Set(keys)) {
-    if (!/^[^/]+\/[^#]+#\d+$/.test(k)) continue;
+    if (!isKey(k)) continue;
     const c = cardCache.get(k);
-    if (c) result[k] = c;
+    if (c && now - c.ts < CARD_TTL_MS) result[k] = c;
     else missing.push(k);
   }
   const fresh = await fetchChanges(missing, settings);
@@ -251,7 +275,20 @@ async function lookupCards(keys, settings) {
     if (gen === generation) cardCache.set(k, entry);
     result[k] = entry;
   }
+  if (missing.length && gen === generation) saveCardCache();
   return result;
+}
+
+// Whatever is already known about these cards, however old (up to 30 minutes), without asking GitHub.
+// The board draws this first, then asks for fresh answers with "lookup".
+async function lookupCached(keys) {
+  const settings = await getSettings();
+  if (!settings.token) return { result: {} };
+  await loadCardCache();
+  pruneCardCache(Date.now());
+  const result = {};
+  for (const k of new Set(keys)) if (isKey(k) && cardCache.has(k)) result[k] = cardCache.get(k);
+  return { result, statuses: settings.statuses, names: settings.names, features: settings.features };
 }
 
 async function lookup(keys) {
@@ -461,6 +498,7 @@ api.runtime.onMessage.addListener((msg, sender, reply) => {
   // Only accept messages from this extension's own pages and content scripts.
   if (sender.id !== api.runtime.id) return false;
   if (msg?.type === "lookup") lookup(Array.isArray(msg.keys) ? msg.keys.slice(0, 1000) : []).then(reply);
+  else if (msg?.type === "lookupCached") lookupCached(Array.isArray(msg.keys) ? msg.keys.slice(0, 1000) : []).then(reply);
   else if (msg?.type === "basket") basket(msg.force === true).then(reply);
   else if (msg?.type === "basketSnapshot") (api.storage.session ? api.storage.session.get("basketSnapshot") : Promise.resolve({})).then((s) => reply(s.basketSnapshot || null));
   else if (msg?.type === "testToken") testToken(msg.token).then(reply);
@@ -493,6 +531,9 @@ api.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   generation++;
   cardCache.clear();
+  cardCacheLoaded = true; // the saved copy is out of date too
+  clearTimeout(cardSaveTimer);
+  api.storage.session?.remove("cards");
   basketCache = null;
   suggestCache = null;
   if (changes.token) viewerLogin = null;

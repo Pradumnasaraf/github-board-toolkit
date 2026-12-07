@@ -142,22 +142,27 @@
       </div>
       <div class="feature-body" data-needs="coloursOn">
         <div class="rules-block">
-          <div class="rules-head" aria-hidden="true"><span></span><span>Label or field</span><span>Match</span><span>Value</span><span></span></div>
+          <div class="rules-head" aria-hidden="true"><span>Label or field</span><span>Match</span><span>Value</span><span></span></div>
           <div class="rules" id="rules" role="list"></div>
           <button class="btn add" id="add-rule" type="button"><span aria-hidden="true">+</span> Add rule</button>
         </div>
         <template id="rule-tpl">
           <div class="rule" role="listitem">
-            <label class="swatch" title="Pick a colour"><input type="color" class="r-color" aria-label="Colour"><span></span></label>
-            <input type="text" class="r-target" data-options="target" spellcheck="false" autocomplete="off" placeholder="Label or field" aria-label="Label or field">
-            <select class="r-op" aria-label="Match">
-              <option value="is">is</option>
-            </select>
-            <input type="text" class="r-value" data-options="value" spellcheck="false" autocomplete="off" placeholder="Value" aria-label="Value">
-            <button class="icon-x" type="button" aria-label="Remove rule">×</button>
-            <input type="text" class="r-text" spellcheck="false" autocomplete="off" placeholder="Tag (optional)" aria-label="Tag">
-            <label class="check r-show"><input type="checkbox" class="r-show-value"><span>Show value</span></label>
-            <span class="chip-preview" aria-hidden="true"></span>
+            <div class="rule-if">
+              <input type="text" class="r-target" data-options="target" spellcheck="false" autocomplete="off" placeholder="Label or field" aria-label="Label or field">
+              <select class="r-op" aria-label="Match">
+                <option value="is">is</option>
+              </select>
+              <input type="text" class="r-value" data-options="value" spellcheck="false" autocomplete="off" placeholder="Value" aria-label="Value">
+              <button class="icon-x" type="button" aria-label="Remove rule">×</button>
+            </div>
+            <div class="rule-then">
+              <span class="rule-word">Tag</span>
+              <label class="swatch" title="Pick a colour"><input type="color" class="r-color" aria-label="Colour"><span></span></label>
+              <input type="text" class="r-text" spellcheck="false" autocomplete="off" placeholder="Tag text" aria-label="Tag text">
+              <label class="check r-show"><input type="checkbox" class="r-show-value"><span>Show value</span></label>
+              <span class="chip-preview" aria-hidden="true"></span>
+            </div>
           </div>
         </template>
       </div>

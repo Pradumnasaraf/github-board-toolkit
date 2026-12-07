@@ -278,3 +278,46 @@ describe("My cards switch", () => {
     assert.equal(browser.badge.popup, "src/popup/popup.html");
   });
 });
+
+describe("drawing at once after a reload", () => {
+  const answer = () => fakeGitHub(() => ({ i0: { issue: issue({ events: [event("Status", "In progress", "sam", "2026-12-01T00:00:00Z")] }) } }));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  test("known answers come back without asking GitHub", async () => {
+    const gh = answer();
+    const { send } = loadServiceWorker({ storage: { token: "t" }, fetch: gh.fetch });
+    await send({ type: "lookup", keys: ["acme-labs/api#1"] });
+    const calls = gh.calls.length;
+    const cached = JSON.parse(JSON.stringify(await send({ type: "lookupCached", keys: ["acme-labs/api#1", "acme-labs/api#2"] })));
+    assert.equal(gh.calls.length, calls);
+    assert.deepEqual(Object.keys(cached.result), ["acme-labs/api#1"]);
+    assert.equal(cached.result["acme-labs/api#1"].login, "sam");
+  });
+
+  test("answers survive the worker being stopped, within the same browser session", async () => {
+    const session = {};
+    const first = loadServiceWorker({ storage: { token: "t" }, session, fetch: answer().fetch });
+    await first.send({ type: "lookup", keys: ["acme-labs/api#1"] });
+    await wait(600); // the copy is written half a second after the answer
+    const gh = answer();
+    const second = loadServiceWorker({ storage: { token: "t" }, session, fetch: gh.fetch });
+    const cached = JSON.parse(JSON.stringify(await second.send({ type: "lookupCached", keys: ["acme-labs/api#1"] })));
+    assert.equal(cached.result["acme-labs/api#1"].login, "sam");
+    assert.equal(gh.calls.length, 0);
+  });
+
+  test("a settings change forgets the saved answers", async () => {
+    const session = {};
+    const { send, browser } = loadServiceWorker({ storage: { token: "t" }, session, fetch: answer().fetch });
+    await send({ type: "lookup", keys: ["acme-labs/api#1"] });
+    await wait(600);
+    browser.api.storage.onChanged.fns[0]({ field: { newValue: "QA Status" } }, "local");
+    assert.equal(session.cards, undefined);
+    assert.deepEqual(JSON.parse(JSON.stringify(await send({ type: "lookupCached", keys: ["acme-labs/api#1"] }))).result, {});
+  });
+
+  test("without a token nothing is drawn from memory", async () => {
+    const { send } = loadServiceWorker({ storage: {} });
+    assert.deepEqual(JSON.parse(JSON.stringify(await send({ type: "lookupCached", keys: ["acme-labs/api#1"] }))).result, {});
+  });
+});
