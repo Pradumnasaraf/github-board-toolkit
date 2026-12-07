@@ -38,6 +38,17 @@ const QGT_DEFAULTS = Object.freeze({
   // Cards someone else is on (their badge shows another person): "show", "fade" or "hide".
   // Only on the board, and only on screen; the board has a button to show them all again.
   others: "show",
+  // Fix in image: on cards in these statuses, shows whether the image to test already holds the fix.
+  // Off until set up, since every team builds its images differently.
+  imagesOn: false,
+  imageStatuses: "",
+  // One row per image: [{ name, kind, repo, workflow, job, branch, fromRepo, fromWorkflow, fromJob }].
+  // kind "branch": the newest run of workflow on branch whose job succeeded built the image.
+  // kind "pr": the job ran on the closing pull request's latest commit.
+  // fromRepo, fromWorkflow, fromJob (optional): the image takes code from another repository, as the
+  // newest package that job published before the image was built (for example an enterprise build
+  // that pulls the open source snapshot).
+  images: [],
 });
 
 // Settings saved before Card colours became rules-only kept fixed Customer and P0 colours.

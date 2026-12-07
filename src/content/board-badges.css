@@ -202,3 +202,10 @@ html:not(.qgt-peek) .qgt-other-hide { display: none !important; }
 #qgt-others:hover { background: var(--bgColor-muted, #f6f8fa); }
 #qgt-others:focus-visible { outline: 2px solid var(--focus-outlineColor, #0969da); outline-offset: 2px; }
 #qgt-others[aria-pressed="true"] { border-color: var(--fgColor-accent, #0969da); color: var(--fgColor-accent, #0969da); }
+/* Fix in image chips: a green dot then "In <image>", shown only when the image holds the fix. */
+.qgt-image { --qgt-img: #1a7f37; gap: 5px; background: color-mix(in srgb, var(--qgt-img) 12%, #fff); color: color-mix(in srgb, var(--qgt-img) 75%, #000); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--qgt-img) 55%, transparent); cursor: help; }
+.qgt-image::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--qgt-img); }
+[data-color-mode="dark"] .qgt-image { --qgt-img: #3fb950; background: color-mix(in srgb, var(--qgt-img) 18%, transparent); color: color-mix(in srgb, var(--qgt-img) 55%, #fff); }
+@media (prefers-color-scheme: dark) {
+  [data-color-mode="auto"] .qgt-image { --qgt-img: #3fb950; background: color-mix(in srgb, var(--qgt-img) 18%, transparent); color: color-mix(in srgb, var(--qgt-img) 55%, #fff); }
+}

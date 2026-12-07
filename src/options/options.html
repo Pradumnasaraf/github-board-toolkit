@@ -64,7 +64,7 @@
         <h2>Your project</h2>
         <p>Open your project on GitHub, copy the link from the address bar and paste it here.</p>
       </div>
-      <div class="feature-body" data-needs="badgesOn cardsOn coloursOn">
+      <div class="feature-body" data-needs="badgesOn cardsOn coloursOn imagesOn">
       <label class="field">
         <span class="label">Project link</span>
         <input id="project-link" type="text" spellcheck="false" autocomplete="off" placeholder="https://github.com/orgs/acme/projects/7">
@@ -98,7 +98,7 @@
         </div>
         <figure class="sketch" id="sketch-badges" aria-hidden="true"></figure>
       </div>
-      <div class="feature-body" data-needs="badgesOn cardsOn">
+      <div class="feature-body" data-needs="badgesOn cardsOn imagesOn">
         <div class="field">
           <span class="label" id="track-label">Show</span>
           <div class="segmented" role="radiogroup" aria-labelledby="track-label">
@@ -228,6 +228,61 @@
         </div>
         <figure class="sketch" id="sketch-copy" aria-hidden="true"></figure>
       </div>
+    </section>
+
+    <section class="panel feature" id="images-panel">
+      <div class="panel-head feature-head">
+        <label class="switch" title="Check images"><input type="checkbox" id="images-on" role="switch" aria-label="Check images"><span></span></label>
+        <div class="head-text">
+          <span class="step">07</span>
+          <h2>Fix in image</h2>
+          <p>On cards in the statuses below, shows which images already hold the fix. It follows the pull request that closes the issue and the GitHub Actions job that builds each image.</p>
+        </div>
+        <figure class="sketch" id="sketch-images" aria-hidden="true"></figure>
+      </div>
+      <div class="feature-body" data-needs="imagesOn">
+        <div class="field">
+          <span class="label" id="image-statuses-label">Check cards in</span>
+          <div class="tags" id="image-status-tags" role="list" aria-labelledby="image-statuses-label">
+            <input id="image-status-input" data-options="status" type="text" spellcheck="false" autocomplete="off" placeholder="Add a status" aria-labelledby="image-statuses-label">
+          </div>
+          <p class="result err" id="image-status-note" role="status"></p>
+          <p class="help">Statuses of the field set in Who's on it, for example Waiting for verification.</p>
+        </div>
+        <div class="sub-block">
+          <strong class="sub">Images</strong>
+          <p class="help">A branch image is the newest successful run of the job on that branch. A pull request image is the job on the pull request's latest commit.</p>
+          <div class="images" id="images" role="list"></div>
+          <button class="btn add" id="add-image" type="button"><span aria-hidden="true">+</span> Add image</button>
+        </div>
+      </div>
+      <template id="image-tpl">
+        <div class="image" role="listitem">
+          <div class="image-top">
+            <input type="text" class="i-name" spellcheck="false" autocomplete="off" placeholder="Name, shown as In &lt;name&gt;" aria-label="Name">
+            <select class="i-kind" aria-label="Kind">
+              <option value="branch">Branch image</option>
+              <option value="pr">Pull request image</option>
+            </select>
+            <button class="icon-x" type="button" aria-label="Remove image">×</button>
+          </div>
+          <div class="image-grid">
+            <label><span class="mini">Repository</span><input type="text" class="i-repo" data-options="fullrepo" spellcheck="false" autocomplete="off" placeholder="acme-labs/app"></label>
+            <label><span class="mini">Workflow file</span><input type="text" class="i-workflow" spellcheck="false" autocomplete="off" placeholder="build.yml"></label>
+            <label><span class="mini">Job</span><input type="text" class="i-job" spellcheck="false" autocomplete="off" placeholder="Publish Docker"></label>
+            <label class="i-branch-box"><span class="mini">Branch</span><input type="text" class="i-branch" spellcheck="false" autocomplete="off" placeholder="develop"></label>
+          </div>
+          <details class="i-from">
+            <summary>Also takes code from another repository</summary>
+            <p class="help">For an image that pulls another repository's published package, like an enterprise build on top of open source. The package job's newest success before the image was built counts. This is an estimate.</p>
+            <div class="image-grid">
+              <label><span class="mini">Repository</span><input type="text" class="i-from-repo" data-options="fullrepo" spellcheck="false" autocomplete="off" placeholder="acme-labs/core"></label>
+              <label><span class="mini">Workflow file</span><input type="text" class="i-from-workflow" spellcheck="false" autocomplete="off" placeholder="build.yml"></label>
+              <label><span class="mini">Job</span><input type="text" class="i-from-job" spellcheck="false" autocomplete="off" placeholder="Publish Maven"></label>
+            </div>
+          </details>
+        </div>
+      </template>
     </section>
 
   </main>

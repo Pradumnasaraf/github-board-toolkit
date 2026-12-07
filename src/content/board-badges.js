@@ -8,6 +8,7 @@ let drawn = false;
 let scanning = false;
 let rescan = false;
 let failures = 0;
+let imageInfo = {}; // "owner/repo#n" -> Fix in image chips, kept between scans so a redraw keeps them
 
 function notice(text) {
   let n = document.getElementById("qgt-notice");
@@ -68,6 +69,15 @@ function tag(text, color) {
   t.textContent = text;
   t.title = text;
   t.style.setProperty("--qgt-rule-tag", color);
+  return t;
+}
+
+// Fix in image chip: "In develop", only when the image holds the fix.
+function imageChip(c) {
+  const t = document.createElement("span");
+  t.className = "qgt-tag qgt-image";
+  t.textContent = c.text;
+  t.title = c.title || c.text;
   return t;
 }
 
@@ -387,7 +397,8 @@ function ensureCopyButton(anchor, url) {
 // One line per card under its top row: the owner badge, then a tag per matching card colour rule.
 // The card itself gets one coloured border: the first matching rule's colour.
 // mode: { track, weights, recent } from the background; weights and recent only for "Who worked on it".
-function render(card, anchor, link, info, statuses, names, features = {}, mode = {}, key = "") {
+// images: the Fix in image chips for this card.
+function render(card, anchor, link, info, statuses, names, features = {}, mode = {}, key = "", images = []) {
   const track = mode.track || "field";
   if (features.copy === false) card.querySelectorAll(".qgt-copy").forEach((b) => b.remove());
   else if (link && anchor !== link) ensureCopyButton(anchor, link.href.split(/[?#]/)[0]);
@@ -407,8 +418,9 @@ function render(card, anchor, link, info, statuses, names, features = {}, mode =
   card.classList.toggle("qgt-other-fade", taken && mode.others === "fade");
   card.classList.toggle("qgt-other-hide", taken && mode.others === "hide");
   const hideChips = () => tags.forEach((t) => t.value && hideFieldChip(card, t.value));
-  const showsSomething = Boolean(cls || people.length || tags.length);
-  const sig = JSON.stringify([cls, who, color, tags, people, info?.partial, people.length ? [names, mode] : 0]);
+  const chips = (features.images && Array.isArray(images) ? images : []).filter((c) => c?.text);
+  const showsSomething = Boolean(cls || people.length || tags.length || chips.length);
+  const sig = JSON.stringify([cls, who, color, tags, people, info?.partial, people.length ? [names, mode] : 0, chips]);
   if (card.dataset.qgtSig === sig && (!showsSomething || card.querySelector(".qgt-line, .qgt-badge, .qgt-group, .qgt-tag"))) return hideChips();
   card.dataset.qgtSig = sig;
   card.querySelectorAll(".qgt-line, .qgt-badge, .qgt-group, .qgt-tag").forEach((n) => n.remove());
@@ -419,6 +431,7 @@ function render(card, anchor, link, info, statuses, names, features = {}, mode =
   if (cls) parts.push(ownerBadge(info, cls, who, color));
   if (people.length) parts.push(activityBadge({ ...info, people, key }, names, mode));
   for (const t of tags) parts.push(tag(t.text, t.color));
+  for (const c of chips) parts.push(imageChip(c));
   if (!parts.length) return;
 
   const row = topRow(card, anchor, link);
@@ -518,7 +531,7 @@ async function scanOnce() {
   }
   const draw = (resp, cards = found) => {
     const mode = { track: resp?.track, weights: resp?.weights, recent: resp?.recent, others: resp?.others, me: resp?.me };
-    for (const f of cards) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {}, resp?.features || {}, mode, f.key);
+    for (const f of cards) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {}, resp?.features || {}, mode, f.key, imageInfo[f.key]);
     othersButton(resp?.features?.badges === false ? "show" : resp?.others);
   };
   try {
@@ -536,6 +549,15 @@ async function scanOnce() {
     // drawn yet still get their copy button.
     if (resp?.error) return draw(resp, found.filter((f) => !f.card.dataset.qgtSig));
     draw(resp);
+    // Fix in image comes second: it can take a few more requests, and the badges should not wait for it.
+    if (resp?.features?.images) {
+      const wanted = new Set((resp.imageStatuses || []).map((s) => s.toLowerCase()));
+      const imageKeys = keys.filter((k) => wanted.has(String(resp.result?.[k]?.status).toLowerCase()));
+      const images = imageKeys.length ? await api.runtime.sendMessage({ type: "images", keys: imageKeys, view: currentView() }) : { result: {} };
+      imageInfo = images?.result || {};
+      notice(images?.error || null);
+      draw(resp);
+    }
   } catch (e) {
     // Only a reloaded or updated extension cuts the page off for good. Anything else (the background
     // waking up, a dropped message) is tried again a few seconds later, up to three times.

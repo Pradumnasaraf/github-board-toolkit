@@ -61,10 +61,17 @@ export function fakeBrowser({ storage = {}, session = {}, extensionId = "test-ex
   };
 }
 
-// A fake GitHub GraphQL endpoint. `respond(query, variables)` returns the `data` object.
+// A fake GitHub. GraphQL: `respond(query, variables)` returns the `data` object. REST (a GET with no
+// body): `respond(null, {}, url)` returns the JSON body, or { status: 404 } (a number) for an error.
 export function fakeGitHub(respond) {
   const calls = [];
   const fetch = async (url, init) => {
+    if (!init.body) {
+      calls.push({ url, headers: init.headers });
+      const body = await respond(null, {}, url);
+      const status = typeof body?.status === "number" ? body.status : 200;
+      return { ok: status < 300, status, json: async () => body };
+    }
     const { query, variables } = JSON.parse(init.body);
     calls.push({ url, query, variables, headers: init.headers });
     const data = await respond(query, variables || {});
