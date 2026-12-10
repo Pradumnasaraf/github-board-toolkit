@@ -167,6 +167,7 @@ main {
 }
 .row-ref .open { color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); }
 .row-ref .closed { color: var(--text-3); }
+.row-ref .issue-with { margin-left: 6px; color: var(--text-2); font: 500 11px var(--font-sans); }
 .row-title {
   font-weight: 520;
   display: -webkit-box;

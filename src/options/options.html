@@ -48,8 +48,8 @@
     <section class="panel">
       <div class="panel-head">
         <span class="step">02</span>
-        <h2>Your board</h2>
-        <p>The board to read. You can paste its link.</p>
+        <h2>Your project</h2>
+        <p>The GitHub project to read. You can paste its link.</p>
       </div>
       <div class="feature-body" data-needs="badgesOn cardsOn coloursOn">
       <div class="pair">
@@ -58,7 +58,7 @@
           <input id="org" type="text" spellcheck="false" autocomplete="off" placeholder="acme">
         </label>
         <label class="field">
-          <span class="label">Board number</span>
+          <span class="label">Project number</span>
           <input id="board" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" placeholder="7">
         </label>
       </div>
@@ -87,9 +87,17 @@
           <h2>Who's on it</h2>
           <label class="switch" title="Show badges"><input type="checkbox" id="badges-on" role="switch" aria-label="Show badges"><span></span></label>
         </div>
-        <p>Shows who is working on each card. My cards uses the same field and statuses.</p>
+        <p>Shows who is working on each card. My cards follows the same choice.</p>
       </div>
       <div class="feature-body" data-needs="badgesOn cardsOn">
+        <div class="field">
+          <span class="label" id="track-label">Show</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="track-label">
+            <label><input type="radio" name="track" value="field" id="track-field"><span>Who set the status</span></label>
+            <label><input type="radio" name="track" value="activity" id="track-activity"><span>Who worked on it</span></label>
+          </div>
+        </div>
+        <div id="field-mode">
         <label class="field">
           <span class="label">Field</span>
           <input id="field" data-options="field" type="text" spellcheck="false" autocomplete="off" placeholder="Status">
@@ -100,6 +108,25 @@
             <input id="status-input" data-options="status" type="text" spellcheck="false" autocomplete="off" placeholder="Add a status" aria-labelledby="statuses-label">
           </div>
           <p class="help"><span id="trigger-line"></span> The first status sets the number on the toolbar icon.</p>
+        </div>
+        </div>
+        <div id="activity-mode" hidden>
+          <div class="field">
+            <span class="label" id="watch-label">People to watch</span>
+            <div class="tags" id="watch-tags" role="list" aria-labelledby="watch-label">
+              <input id="watch-input" data-options="login" type="text" spellcheck="false" autocomplete="off" placeholder="Add a GitHub login" aria-labelledby="watch-label">
+            </div>
+            <p class="help">A card shows the ones who worked on it. My cards lists the open cards you worked on.</p>
+          </div>
+          <div class="field">
+            <span class="label" id="points-label">Points</span>
+            <p class="help points-intro">Each thing a person does on an issue earns points. Whoever has the most comes first. Nobody with 0 points shows. Click a badge on the board to see the points.</p>
+            <div class="points" role="group" aria-labelledby="points-label">
+              <div class="points-head" aria-hidden="true"><span></span><span>Ignore<small>0</small></span><span>Normal<small>1 point</small></span><span>Important<small>2 points</small></span></div>
+              <div id="points-rows"></div>
+            </div>
+            <label class="check recent"><input type="checkbox" id="recent"><span>Work from the last 7 days counts double</span></label>
+          </div>
         </div>
       </div>
       <div class="feature-body sub-block" data-needs="badgesOn">
@@ -182,7 +209,7 @@
   </main>
 
   <!-- One dropdown, moved under whichever box has focus. Filled by options.js. -->
-  <ul id="suggest" class="suggest" role="listbox" aria-label="Choices from your board" hidden></ul>
+  <ul id="suggest" class="suggest" role="listbox" aria-label="Choices from your project" hidden></ul>
 
   <footer class="savebar">
     <p id="save-result" role="status"></p>

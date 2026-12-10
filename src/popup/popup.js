@@ -90,7 +90,7 @@ function render(data) {
   });
 
   const total = data.groups.reduce((n, g) => n + g.items.length, 0);
-  if (!total) return state("empty", "No cards right now", "You are not on any card right now.");
+  if (!total) return state("empty", "No cards right now", data.track === "activity" ? "You have not worked on any open card." : "You are not on any card right now.");
 
   const frag = document.createDocumentFragment();
   const tpl = $("row-tpl");
@@ -105,11 +105,12 @@ function render(data) {
       if (days >= STALE_DAYS) row.classList.add("stale");
       row.style.setProperty("--i", i++);
       row.href = it.url;
-      row.title = `Held since ${new Date(it.at).toLocaleString()}`;
+      row.title = data.track === "activity" ? `You last worked on it ${new Date(it.at).toLocaleString()}` : `Held since ${new Date(it.at).toLocaleString()}`;
       const ref = row.querySelector(".row-ref");
       ref.textContent = `${it.repo.split("/")[1]} #${it.number}`;
       const open = it.state !== "CLOSED";
       ref.append(el("span", `issue-state ${open ? "open" : "closed"}`, open ? "open" : "closed"));
+      if (it.with?.length) ref.append(el("span", "issue-with", `with ${it.with.join(", ")}`));
       for (const t of it.tags || []) {
         const flag = el("span", "issue-flag rule", t.text);
         flag.style.setProperty("--flag", t.color);

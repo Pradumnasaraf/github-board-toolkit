@@ -30,3 +30,24 @@ describe("settings preview colours", () => {
     assert.equal(list("options/options.js", "AUTO_COLORS"), list("content/board-badges.js", "PALETTE"));
   });
 });
+
+describe("Who worked on it on the board", () => {
+  const { context } = loadBoardScript();
+
+  test("names stay readable: dark text on light colours, white on dark ones", () => {
+    assert.equal(context.textOn("#facc15"), "#1f2328");
+    assert.equal(context.textOn("#4ade80"), "#1f2328");
+    assert.equal(context.textOn("#818cf8"), "#fff");
+    assert.equal(context.textOn("#1f2328"), "#fff");
+    assert.equal(context.textOn("nonsense"), "#fff");
+  });
+
+  test("the panel says what each person did, in plain words", () => {
+    assert.equal(context.didText({ comments: 3, move: 1 }), "3 comments, 1 move");
+    assert.equal(context.didText({ assign: 2, open: 1, labels: 1 }), "2 assignment changes, opened it, 1 label change");
+  });
+
+  test("the board view comes from the page link", () => {
+    assert.deepEqual(JSON.parse(JSON.stringify(context.currentView())), { owner: "acme-labs", number: 7, view: 3 });
+  });
+});

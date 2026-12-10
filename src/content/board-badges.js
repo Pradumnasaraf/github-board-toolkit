@@ -43,6 +43,15 @@ function personColor(login, names) {
   return PALETTE[h % PALETTE.length];
 }
 
+// Dark text on light person colours (yellow, green), white on the rest, so names stay readable.
+function textOn(hex) {
+  const m = String(hex).match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!m) return "#fff";
+  const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.35 ? "#1f2328" : "#fff";
+}
+
 // The top row of a board card ("repo #123" + avatar) is the highest ancestor of the label that does
 // not also contain the title link. Our line goes right after it, however deeply GitHub nests the card.
 function topRow(card, anchor, link) {
@@ -65,6 +74,7 @@ function ownerBadge(info, cls, who, color) {
   const b = document.createElement("span");
   b.className = `qgt-badge ${cls}`;
   b.style.setProperty("--qgt-person", color);
+  b.style.setProperty("--qgt-person-text", textOn(color));
   b.title = `${info.status} · set by ${info.login} · ${new Date(info.at).toLocaleString()}`;
   const img = document.createElement("img");
   img.src = `https://github.com/${encodeURIComponent(info.login)}.png?size=32`;
@@ -76,12 +86,175 @@ function ownerBadge(info, cls, who, color) {
   return b;
 }
 
+// "Who worked on it": the watched people who worked on the issue, most points first.
+// One or two people: their pictures and names ("Sam, Alex"). Three or more: overlapping pictures
+// only, at most MAX_AVATARS, then "+n"; hovering shows every name. Clicking the badge opens a panel
+// that explains the points (whyPanel).
+const MAX_AVATARS = 3;
+
+const shownName = (p, names) => names[p.login.toLowerCase()]?.name || p.name || p.login;
+
+function avatar(login) {
+  const img = document.createElement("img");
+  img.src = `https://github.com/${encodeURIComponent(login)}.png?size=40`;
+  img.alt = "";
+  return img;
+}
+
+// How each kind of action reads in the panel, and in the rule line under it.
+const KINDS = {
+  comments: ["comment", "comments", "Comments"],
+  move: ["move", "moves", "Moving the card"],
+  assign: ["assignment change", "assignment changes", "Assigning"],
+  close: ["close or reopen", "closes or reopens", "Closing"],
+  open: ["opened it", "opened it", "Opening it"],
+  labels: ["label change", "label changes", "Labels"],
+  fields: ["other field change", "other field changes", "Other fields"],
+};
+const pts = (n) => `${n} ${n === 1 ? "point" : "points"}`;
+
+function didText(did = {}) {
+  return Object.keys(KINDS).filter((k) => did[k]).map((k) => (k === "open" ? KINDS.open[0] : `${did[k]} ${did[k] === 1 ? KINDS[k][0] : KINDS[k][1]}`)).join(", ");
+}
+
+// Keeps a click, a touch or Enter and Space on the badge from opening the card or starting a drag.
+function quiet(el) {
+  for (const type of ["pointerdown", "mousedown", "touchstart", "dragstart"]) el.addEventListener(type, (e) => e.stopPropagation());
+  el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
+}
+
+// The badge that opened the panel, so a second click closes it and Escape gives focus back to it.
+let panelOpener = null;
+
+function closePanel(refocus = false) {
+  const panel = document.getElementById("qgt-why");
+  if (!panel) return;
+  panel.remove();
+  panelOpener?.setAttribute("aria-expanded", "false");
+  if (refocus && panelOpener?.isConnected) panelOpener.focus({ preventScroll: true });
+  panelOpener = null;
+}
+
+function whyPanel(anchor, info, names, mode, byKeyboard) {
+  closePanel();
+  const panel = document.createElement("div");
+  panel.id = "qgt-why";
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-label", "Who worked on it");
+  quiet(panel);
+  panel.addEventListener("click", (e) => e.stopPropagation());
+  const title = document.createElement("strong");
+  title.className = "qgt-why-title";
+  title.textContent = "Who worked on it";
+  panel.append(title);
+  for (const p of info.people) {
+    const row = document.createElement("div");
+    row.className = "qgt-why-row";
+    const img = avatar(p.login);
+    img.style.setProperty("--qgt-ring", personColor(p.login, names));
+    const text = document.createElement("span");
+    const head = document.createElement("span");
+    head.className = "qgt-why-name";
+    head.textContent = shownName(p, names);
+    const score = document.createElement("span");
+    score.className = "qgt-why-points";
+    score.textContent = pts(p.points);
+    const detail = document.createElement("span");
+    detail.className = "qgt-why-detail";
+    detail.textContent = `${didText(p.did)}. Last: ${p.what}, ${new Date(p.at).toLocaleDateString()}`;
+    text.append(head, detail);
+    row.append(img, text, score);
+    panel.append(row);
+  }
+  const rule = document.createElement("p");
+  rule.className = "qgt-why-rule";
+  const weights = mode.weights || {};
+  const counted = Object.keys(KINDS).filter((k) => weights[k] > 0).map((k) => `${KINDS[k][2]} ${weights[k]}`);
+  rule.textContent = `Points: ${counted.join(", ")}.${mode.recent ? " The last 7 days count double." : ""}${info.partial ? " Long issue: only the newest activity is counted." : ""}`;
+  const settings = document.createElement("button");
+  settings.type = "button";
+  settings.className = "qgt-why-link";
+  settings.textContent = "Change points in settings";
+  settings.addEventListener("click", () => api.runtime.sendMessage({ type: "openOptions" }).catch(() => {}));
+  panel.append(rule, settings);
+  document.body.append(panel);
+  // Under the badge, kept inside the window.
+  const r = anchor.getBoundingClientRect();
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - panel.offsetWidth - 8));
+  const below = r.bottom + 6 + panel.offsetHeight <= window.innerHeight;
+  panel.style.left = `${left}px`;
+  panel.style.top = `${below ? r.bottom + 6 : Math.max(8, r.top - 6 - panel.offsetHeight)}px`;
+  panelOpener = anchor;
+  anchor.setAttribute("aria-expanded", "true");
+  // Opened with the keyboard: focus moves into the panel. A mouse click leaves focus where it was.
+  if (byKeyboard) settings.focus({ preventScroll: true });
+}
+
+// Closing: any press outside the panel and its badge (caught first, so drags and buttons that stop
+// their clicks count too), Escape (kept from GitHub, so its own side pane stays open), scrolling the
+// page (not the panel itself), or resizing the window.
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest?.("#qgt-why") && !panelOpener?.contains(e.target)) closePanel(); }, true);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !document.getElementById("qgt-why")) return;
+  e.stopPropagation();
+  closePanel(true);
+}, true);
+document.addEventListener("scroll", (e) => { if (!e.target.closest?.("#qgt-why")) closePanel(); }, true);
+window.addEventListener("resize", () => closePanel());
+
+function activityBadge(info, names, mode) {
+  const people = info.people;
+  const all = people.map((p) => shownName(p, names)).join(", ");
+  const b = document.createElement("button");
+  b.type = "button";
+  b.title = `${all}. Click for the points.`;
+  b.setAttribute("aria-label", `${all} worked on it. Show points.`);
+  b.setAttribute("aria-haspopup", "dialog");
+  b.setAttribute("aria-expanded", "false");
+  quiet(b);
+  b.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (panelOpener === b) return closePanel(e.detail === 0);
+    whyPanel(b, info, names, mode, e.detail === 0);
+  });
+  // Overlapping pictures, each ringed in the person's colour.
+  const stack = document.createElement("span");
+  stack.className = "qgt-stack";
+  for (const p of people.slice(0, MAX_AVATARS)) {
+    const img = avatar(p.login);
+    img.style.setProperty("--qgt-ring", personColor(p.login, names));
+    stack.append(img);
+  }
+  // One or two people: a badge in the first person's colour with their names.
+  if (people.length <= 2) {
+    b.className = "qgt-badge qgt-primary qgt-activity qgt-why-open";
+    b.style.setProperty("--qgt-person", personColor(people[0].login, names));
+    b.style.setProperty("--qgt-person-text", textOn(personColor(people[0].login, names)));
+    const name = document.createElement("span");
+    name.className = "qgt-name";
+    name.textContent = all;
+    b.append(stack, name);
+    return b;
+  }
+  // Three or more: the pictures only, then "+n". Hovering shows every name.
+  b.className = "qgt-group qgt-why-open";
+  b.append(stack);
+  if (people.length > MAX_AVATARS) {
+    const n = document.createElement("span");
+    n.className = "qgt-group-n";
+    n.textContent = `+${people.length - MAX_AVATARS}`;
+    b.append(n);
+  }
+  return b;
+}
+
 // Hides GitHub's own chip for a field value a tag already shows (for example "Customer · Globex"),
 // only on screen and only while the extension runs, so the board stays the backup.
 // The chip is the outermost element whose whole text is exactly that value.
 function hideFieldChip(card, value) {
   for (const el of card.querySelectorAll("span, div")) {
-    if (el.closest(".qgt-line, .qgt-badge, .qgt-tag") || el.children.length > 2 || el.textContent.trim() !== value) continue;
+    if (el.closest(".qgt-line, .qgt-badge, .qgt-group, .qgt-tag") || el.children.length > 2 || el.textContent.trim() !== value) continue;
     let chip = el;
     while (chip.parentElement && chip.parentElement !== card && chip.parentElement.textContent.trim() === value) chip = chip.parentElement;
     chip.classList.add("qgt-hidden");
@@ -134,7 +307,7 @@ function copyButton(url, ref) {
   btn.title = "Copy issue link";
   btn.setAttribute("aria-label", "Copy issue link");
   btn.append(svgIcon(COPY_PATHS));
-  for (const type of ["pointerdown", "mousedown", "dragstart"]) btn.addEventListener(type, (e) => e.stopPropagation());
+  quiet(btn);
   btn.addEventListener("click", async (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -168,10 +341,14 @@ function ensureCopyButton(anchor, url) {
 
 // One line per card under its top row: the owner badge, then a tag per matching card colour rule.
 // The card itself gets one coloured border: the first matching rule's colour.
-function render(card, anchor, link, info, statuses, names, features = {}) {
+// mode: { track, weights, recent } from the background; weights and recent only for "Who worked on it".
+function render(card, anchor, link, info, statuses, names, features = {}, mode = {}, key = "") {
+  const track = mode.track || "field";
   if (features.copy === false) card.querySelectorAll(".qgt-copy").forEach((b) => b.remove());
   else if (link && anchor !== link) ensureCopyButton(anchor, link.href.split(/[?#]/)[0]);
-  const idx = info && features.badges !== false ? statuses.findIndex((s) => s.toLowerCase() === String(info.status).toLowerCase()) : -1;
+  const activity = track === "activity";
+  const people = activity && features.badges !== false && Array.isArray(info?.people) ? info.people.filter((p) => p?.login) : [];
+  const idx = !activity && info?.login && features.badges !== false ? statuses.findIndex((s) => s.toLowerCase() === String(info.status).toLowerCase()) : -1;
   const cls = idx === 0 ? "qgt-primary" : idx > 0 ? "qgt-secondary" : "";
   const who = cls ? names[info.login.toLowerCase()]?.name || info.name || info.login : "";
   const color = cls ? personColor(info.login, names) : "";
@@ -182,16 +359,17 @@ function render(card, anchor, link, info, statuses, names, features = {}) {
   if (border) card.style.setProperty("--qgt-rule", border);
   else card.style.removeProperty("--qgt-rule");
   const hideChips = () => tags.forEach((t) => t.value && hideFieldChip(card, t.value));
-  const showsSomething = Boolean(cls || tags.length);
-  const sig = JSON.stringify([cls, who, color, tags]);
-  if (card.dataset.qgtSig === sig && (!showsSomething || card.querySelector(".qgt-line, .qgt-badge, .qgt-tag"))) return hideChips();
+  const showsSomething = Boolean(cls || people.length || tags.length);
+  const sig = JSON.stringify([cls, who, color, tags, people, info?.partial, people.length ? [names, mode] : 0]);
+  if (card.dataset.qgtSig === sig && (!showsSomething || card.querySelector(".qgt-line, .qgt-badge, .qgt-group, .qgt-tag"))) return hideChips();
   card.dataset.qgtSig = sig;
-  card.querySelectorAll(".qgt-line, .qgt-badge, .qgt-tag").forEach((n) => n.remove());
+  card.querySelectorAll(".qgt-line, .qgt-badge, .qgt-group, .qgt-tag").forEach((n) => n.remove());
   card.querySelectorAll(".qgt-hidden").forEach((n) => n.classList.remove("qgt-hidden"));
   hideChips();
 
   const parts = [];
   if (cls) parts.push(ownerBadge(info, cls, who, color));
+  if (people.length) parts.push(activityBadge({ ...info, people, key }, names, mode));
   for (const t of tags) parts.push(tag(t.text, t.color));
   if (!parts.length) return;
 
@@ -224,7 +402,15 @@ async function scan() {
   }
 }
 
+// The board view this page shows ("/orgs/acme/projects/7/views/3"), so "Who worked on it" can follow its columns.
+function currentView() {
+  const m = location.pathname.match(/^\/(?:orgs|users)\/([^/]+)\/projects\/(\d+)\/views\/(\d+)/);
+  return m ? { owner: m[1], number: Number(m[2]), view: Number(m[3]) } : null;
+}
+
 async function scanOnce() {
+  // A hidden tab asks GitHub for nothing, even when GitHub redraws the board in the background.
+  if (document.hidden) return;
   const found = [];
   document.querySelectorAll("[data-board-card-id], [role='row']").forEach((card) => {
     const c = cardInfo(card);
@@ -233,16 +419,16 @@ async function scanOnce() {
   if (!found.length) return;
   const keys = [...new Set(found.map((f) => f.key))];
   const draw = (resp) => {
-    for (const f of found) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {}, resp?.features || {});
+    for (const f of found) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {}, resp?.features || {}, { track: resp?.track, weights: resp?.weights, recent: resp?.recent }, f.key);
   };
   try {
     // The first time, draw what the extension already knows straight away, then the fresh answer.
     if (!drawn) {
       drawn = true;
-      const cached = await api.runtime.sendMessage({ type: "lookupCached", keys });
+      const cached = await api.runtime.sendMessage({ type: "lookupCached", keys, view: currentView() });
       if (Object.keys(cached?.result || {}).length) draw(cached);
     }
-    const resp = await api.runtime.sendMessage({ type: "lookup", keys });
+    const resp = await api.runtime.sendMessage({ type: "lookup", keys, view: currentView() });
     if (resp?.error === "no-token") return notice("no GitHub token yet. Click here to add one.");
     notice(resp?.error || null);
     draw(resp);
@@ -264,8 +450,8 @@ function schedule() {
   }, wait);
 }
 
-const OURS = ["qgt-badge", "qgt-tag", "qgt-line", "qgt-copy"];
-const ours = (n) => n.nodeType !== 1 || n.id === "qgt-notice" || n.id === "qgt-toast" || OURS.some((c) => n.classList?.contains(c)) || n.parentElement?.classList?.contains("qgt-copy");
+const OURS = ["qgt-badge", "qgt-group", "qgt-tag", "qgt-line", "qgt-copy"];
+const ours = (n) => n.nodeType !== 1 || n.id === "qgt-notice" || n.id === "qgt-toast" || n.id === "qgt-why" || OURS.some((c) => n.classList?.contains(c)) || n.parentElement?.classList?.contains("qgt-copy");
 new MutationObserver((muts) => {
   if (muts.every((m) => [...m.addedNodes].every(ours) && [...m.removedNodes].every(ours))) return;
   schedule();

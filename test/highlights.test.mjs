@@ -60,6 +60,37 @@ describe("the board's own Status column", () => {
   });
 });
 
+describe("changes made by bots", () => {
+  const moved = (status, login, at, type = "User") => ({ createdAt: at, status, actor: { __typename: type, login }, project: { number: 7, owner: { login: "acme-labs" } } });
+  const onBoard = settings({ field: "Status", owner: "acme-labs", number: 7 });
+
+  test("a status only a bot set gives no badge person", () => {
+    const i = issue({ events: [moved("Inbox", "github-project-automation", "2026-12-08T07:49:07Z", "Bot")] });
+    assert.deepEqual(summarize(i, onBoard), { status: "Inbox", login: null, tags: [] });
+  });
+
+  test("the badge goes to the last person who set the current status", () => {
+    const i = issue({
+      events: [
+        moved("Inbox", "github-project-automation", "2026-12-01T10:00:00Z", "Bot"),
+        moved("In progress", "samlee", "2026-12-02T10:00:00Z"),
+        moved("In progress", "release-bot", "2026-12-03T10:00:00Z", "Bot"),
+      ],
+    });
+    const r = summarize(i, onBoard);
+    assert.deepEqual([r.status, r.login, r.at], ["In progress", "samlee", "2026-12-02T10:00:00Z"]);
+  });
+
+  test("a bot moving the card on keeps the new status, without the earlier person", () => {
+    const i = issue({ events: [moved("In progress", "samlee", "2026-12-02T10:00:00Z"), moved("Done", "github-project-automation", "2026-12-03T10:00:00Z", "Bot")] });
+    assert.deepEqual(summarize(i, onBoard), { status: "Done", login: null, tags: [] });
+  });
+
+  test("the query asks GitHub who is a bot", () => {
+    assert.match(context.issueFields(), /actor \{ __typename login/);
+  });
+});
+
 describe("who set the status: name", () => {
   test("the first word of the GitHub name comes along for the badge", () => {
     const e = event("QA Status", "In progress", "samlee", "2026-12-02T10:00:00Z");
@@ -205,5 +236,136 @@ describe("your own highlights", () => {
     assert.equal(rules("kind/highlight").length, 0);
     assert.equal(rules(undefined).length, 0);
     assert.equal(rules([null, 3, "x"]).length, 0);
+  });
+});
+
+describe("Who worked on it", () => {
+  const did = (type, login, at) => ({ __typename: type, createdAt: at, [type === "IssueComment" ? "author" : "actor"]: { login } });
+  const field = (name, login, at) => ({ createdAt: at, newValue: "x", actor: { login }, issueField: { name } });
+  const opts = { field: "Stage", watch: ["samlee", "alexk"] };
+  const who = (i) => JSON.parse(JSON.stringify(context.participants(i, opts))).map((p) => p.login);
+  const withActivity = (events, nodes) => ({ ...issue({ events }), activity: { totalCount: nodes.length, nodes } });
+
+  test("comments, changes to the field, assigning and closing count", () => {
+    const i = withActivity([field("Stage", "samlee", "2026-12-01T10:00:00Z")], [did("ClosedEvent", "alexk", "2026-12-02T10:00:00Z")]);
+    assert.deepEqual(who(i).sort(), ["alexk", "samlee"]);
+  });
+
+  test("a bulk change to another field (like Release) does not count", () => {
+    const i = withActivity([field("Release", "samlee", "2026-12-07T10:00:00Z"), field("Stage", "alexk", "2026-12-03T10:00:00Z")], []);
+    assert.deepEqual(who(i), ["alexk"]);
+  });
+
+  test("a mention from another issue does not count", () => {
+    const i = withActivity([], [did("IssueComment", "samlee", "2026-12-01T10:00:00Z"), did("CrossReferencedEvent", "alexk", "2026-12-02T10:00:00Z")]);
+    assert.deepEqual(who(i), ["samlee"]);
+  });
+
+  test("people who are not watched never show", () => {
+    const i = withActivity([], [did("IssueComment", "someone", "2026-12-01T10:00:00Z")]);
+    assert.deepEqual(who(i), []);
+  });
+
+  test("whoever did more comes first; a tie goes to whoever acted last", () => {
+    const more = withActivity([field("Stage", "samlee", "2026-12-09T10:00:00Z")], [did("IssueComment", "alexk", "2026-12-01T10:00:00Z"), did("AssignedEvent", "alexk", "2026-12-02T10:00:00Z")]);
+    assert.deepEqual(who(more), ["alexk", "samlee"]);
+    const tie = withActivity([field("Stage", "samlee", "2026-12-09T10:00:00Z")], [did("IssueComment", "alexk", "2026-12-01T10:00:00Z")]);
+    assert.deepEqual(who(tie), ["samlee", "alexk"]);
+  });
+
+  test("the query asks for comments, assignees and closing, only when people are watched", () => {
+    const q = context.issueFields([], ["alexk"]);
+    assert.match(q, /ISSUE_COMMENT, ASSIGNED_EVENT, UNASSIGNED_EVENT, CLOSED_EVENT, REOPENED_EVENT\]/);
+    assert.doesNotMatch(q, /LABELED_EVENT|CROSS_REFERENCED_EVENT/);
+    assert.doesNotMatch(context.issueFields([], []), /activity:/);
+  });
+});
+
+describe("Points", () => {
+  const did = (type, login, at) => ({ __typename: type, createdAt: at, [type === "IssueComment" ? "author" : "actor"]: { login } });
+  const field = (name, login, at) => ({ createdAt: at, newValue: "Triage", actor: { login }, issueField: { name } });
+  const W = { comments: 1, move: 1, assign: 1, close: 1, open: 0, labels: 0, fields: 0 };
+  const score = (i, over = {}, now = Date.parse("2026-12-10T00:00:00Z")) =>
+    JSON.parse(JSON.stringify(context.participants(i, { field: "Stage", watch: ["samlee", "alexk"], weights: W, ...over }, now))).map((p) => [p.login, p.points]);
+  const withActivity = (events, nodes, extra = {}) => ({ ...issue({ events }), activity: { totalCount: nodes.length, nodes }, ...extra });
+
+  test("one important action beats one normal action", () => {
+    const i = withActivity([field("Stage", "samlee", "2026-12-05T00:00:00Z")], [did("IssueComment", "alexk", "2026-12-01T00:00:00Z")]);
+    // Both normal: a tie, so whoever acted last (Sam) comes first.
+    assert.deepEqual(score(i), [["samlee", 1], ["alexk", 1]]);
+    // Comments important: Alex's one comment is worth 2 and comes first.
+    assert.deepEqual(score(i, { weights: { ...W, comments: 2 } }), [["alexk", 2], ["samlee", 1]]);
+  });
+
+  test("ignored actions earn nothing, and nobody with 0 points shows", () => {
+    const i = withActivity([field("Release", "samlee", "2026-12-07T00:00:00Z")], [did("LabeledEvent", "alexk", "2026-12-01T00:00:00Z")]);
+    assert.deepEqual(score(i), []);
+    assert.deepEqual(score(i, { weights: { ...W, fields: 1, labels: 2 } }), [["alexk", 2], ["samlee", 1]]);
+  });
+
+  test("opening the issue earns points when it is not ignored", () => {
+    const i = withActivity([], [], { opener: { login: "alexk" }, openedAt: "2026-12-01T00:00:00Z" });
+    assert.deepEqual(score(i), []);
+    assert.deepEqual(score(i, { weights: { ...W, open: 2 } }), [["alexk", 2]]);
+  });
+
+  test("with recent counts more, the last 7 days count double", () => {
+    const i = withActivity([], [did("IssueComment", "alexk", "2026-12-08T00:00:00Z"), did("IssueComment", "samlee", "2026-11-01T00:00:00Z")]);
+    assert.deepEqual(score(i, { recent: true }), [["alexk", 2], ["samlee", 1]]);
+  });
+
+  test("each person says what they did, for the panel", () => {
+    const i = withActivity([field("Stage", "alexk", "2026-12-02T00:00:00Z")], [did("IssueComment", "alexk", "2026-12-01T00:00:00Z"), did("IssueComment", "alexk", "2026-12-03T00:00:00Z")]);
+    const [p] = JSON.parse(JSON.stringify(context.participants(i, { field: "Stage", watch: ["alexk"], weights: W })));
+    assert.deepEqual([p.did, p.what], [{ comments: 2, move: 1 }, "commented"]);
+  });
+
+  test("GitHub is asked only for what earns points", () => {
+    const q = context.issueFields([], ["alexk"], { ...W, assign: 0, close: 0 });
+    assert.match(q, /itemTypes: \[ISSUE_COMMENT\]/);
+    assert.doesNotMatch(q, /opener/);
+    assert.match(context.issueFields([], ["alexk"], { ...W, open: 1 }), /opener: author/);
+    assert.match(context.issueFields([], ["alexk"], { ...W, labels: 2 }), /LABELED_EVENT, UNLABELED_EVENT/);
+  });
+
+  test("stored points other than 0, 1 or 2 fall back to the defaults", () => {
+    assert.deepEqual(JSON.parse(JSON.stringify(context.parseWeights({ comments: 2, move: 7, labels: "x" }))), { ...W, comments: 2 });
+  });
+});
+
+describe("Points: edges", () => {
+  const did = (type, login, at) => ({ __typename: type, createdAt: at, [type === "IssueComment" ? "author" : "actor"]: { login } });
+  const W = { comments: 1, move: 1, assign: 1, close: 1, open: 0, labels: 0, fields: 0 };
+  const now = Date.parse("2026-12-10T00:00:00Z");
+  const DAY = 24 * 60 * 60 * 1000;
+
+  test("recent: exactly 7 days old counts once, just under 7 days counts double", () => {
+    const at = (ms) => new Date(now - ms).toISOString();
+    const i = { ...issue(), activity: { totalCount: 2, nodes: [did("IssueComment", "alexk", at(7 * DAY)), did("IssueComment", "samlee", at(7 * DAY - 1000))] } };
+    const got = JSON.parse(JSON.stringify(context.participants(i, { field: "Stage", watch: ["samlee", "alexk"], weights: W, recent: true }, now))).map((p) => [p.login, p.points]);
+    assert.deepEqual(got, [["samlee", 2], ["alexk", 1]]);
+  });
+
+  test("a long issue says only the newest activity was counted", () => {
+    const i = { ...issue(), activity: { totalCount: 150, nodes: [did("IssueComment", "alexk", "2026-12-01T00:00:00Z")] } };
+    const r = JSON.parse(JSON.stringify(context.summarize(i, { field: "Stage", rules: [], track: "activity", watch: ["alexk"], weights: W })));
+    assert.equal(r.partial, true);
+    const short = { ...issue(), activity: { totalCount: 1, nodes: [did("IssueComment", "alexk", "2026-12-01T00:00:00Z")] } };
+    assert.equal(JSON.parse(JSON.stringify(context.summarize(short, { field: "Stage", rules: [], track: "activity", watch: ["alexk"], weights: W }))).partial, undefined);
+  });
+});
+
+describe("Who set the status: only the latest run counts", () => {
+  const set = (value, login, at, type = "User") => ({ createdAt: at, newValue: value, actor: { __typename: type, login }, issueField: { name: "QA Status" } });
+
+  test("someone who set the value before it moved away is not credited when a bot sets it back", () => {
+    const i = issue({ events: [set("In progress", "samlee", "2026-12-01T00:00:00Z"), set("Done", "alexk", "2026-12-02T00:00:00Z"), set("In progress", "release-bot", "2026-12-03T00:00:00Z", "Bot")] });
+    assert.deepEqual(summarize(i), { status: "In progress", login: null, tags: [] });
+  });
+
+  test("bots changing an issue field are skipped too", () => {
+    const i = issue({ events: [set("In progress", "samlee", "2026-12-01T00:00:00Z"), set("In progress", "release-bot", "2026-12-02T00:00:00Z", "Bot")] });
+    const r = summarize(i);
+    assert.deepEqual([r.status, r.login, r.at], ["In progress", "samlee", "2026-12-01T00:00:00Z"]);
   });
 });
