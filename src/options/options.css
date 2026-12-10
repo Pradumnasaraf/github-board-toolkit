@@ -425,3 +425,26 @@ input:focus, textarea:focus, select:focus, .tags:focus-within { border-color: va
 /* A group whose switches are all off is locked (inert): dimmed and not editable. */
 .feature-body { transition: opacity 0.2s var(--ease); }
 .feature-body.locked { opacity: 0.4; user-select: none; }
+
+/* Two-choice switch, for what Who's on it follows. */
+.segmented { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); }
+.segmented label { position: relative; cursor: pointer; }
+.segmented input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.segmented span { display: block; padding: 5px 12px; border-radius: 7px; color: var(--text-2); font-size: 13px; font-weight: 600; transition: background 0.15s var(--ease), color 0.15s var(--ease); }
+.segmented input:checked + span { background: var(--accent); color: var(--on-accent); }
+.segmented input:focus-visible + span { box-shadow: var(--focus-ring); }
+@media (prefers-reduced-motion: reduce) { .segmented span { transition: none; } }
+
+
+/* Points table: one row per kind of action, three choices each. */
+.points-intro { margin: 0 0 10px; }
+.points { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.points-head, .points-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 76px); align-items: center; }
+.points-head { padding: 8px 12px; background: var(--surface-hover); color: var(--text-2); font-size: 12px; font-weight: 600; text-align: center; }
+.points-head small { display: block; color: var(--text-3); font-size: 11px; font-weight: 500; }
+.points-row { padding: 8px 12px; border-top: 1px solid var(--border); font-size: 13px; }
+.points-row label { display: grid; place-items: center; cursor: pointer; }
+.points-row input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.points-row input:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 50%; }
+.check.recent { margin-top: 12px; }
+@media (max-width: 560px) { .points-head, .points-row { grid-template-columns: minmax(0, 1fr) repeat(3, 56px); } }

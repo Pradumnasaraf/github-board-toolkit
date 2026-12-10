@@ -82,8 +82,13 @@ function basketFilter(s) {
   return [repos.length ? `-repo:${repos.join(",")}` : "", extra].filter(Boolean).join(" ");
 }
 
+// Watched logins for activity mode, lower case, without a leading @.
+function parseLogins(raw) {
+  return [...new Set(parseList(raw).map((l) => l.replace(/^@/, "").toLowerCase()).filter((l) => /^[a-z0-9-]+$/.test(l)))];
+}
+
 async function getSettings() {
-  const s = await api.storage.local.get(["token", "field", "statuses", "project", "basketFilter", "hiddenRepos", "basketExtra", "names", "highlights", "badgesOn", "cardsOn", "coloursOn", "copyOn", ...QGT_LEGACY_KEYS]);
+  const s = await api.storage.local.get(["token", "field", "statuses", "project", "basketFilter", "hiddenRepos", "basketExtra", "names", "highlights", "badgesOn", "cardsOn", "coloursOn", "copyOn", "track", "watch", "activityWeights", "activityRecent", ...QGT_LEGACY_KEYS]);
   const [owner, number] = String(s.project || DEFAULTS.project).split("/");
   return {
     token: (s.token || "").trim(),
@@ -96,6 +101,11 @@ async function getSettings() {
     // Card colours off means no rules, on the board and in My cards. Old fixed Customer and P0
     // settings come first until the settings page saves them as rules.
     rules: (s.coloursOn ?? DEFAULTS.coloursOn) ? parseRules([...qgtLegacyRules(s), ...(Array.isArray(s.highlights) ? s.highlights : DEFAULTS.highlights)]) : [],
+    // "Who worked on it" reads what the watched people did. "Who set the status" reads none of it.
+    track: s.track === "activity" ? "activity" : "field",
+    watch: s.track === "activity" ? parseLogins(s.watch ?? DEFAULTS.watch) : [],
+    weights: parseWeights(s.activityWeights),
+    recent: (s.activityRecent ?? DEFAULTS.activityRecent) === true,
     features: { badges: s.badgesOn ?? DEFAULTS.badgesOn, cards: s.cardsOn ?? DEFAULTS.cardsOn, copy: s.copyOn ?? DEFAULTS.copyOn },
   };
 }
@@ -122,14 +132,97 @@ const FIELD_VALUES = `issueFieldValues(first: 30) { nodes {
   ... on IssueFieldTextValue { value field { ... on IssueFieldText { name } } }
 } }`;
 const TIMELINE = `timelineItems(last: 100, itemTypes: [ISSUE_FIELD_CHANGED_EVENT, ISSUE_FIELD_ADDED_EVENT, PROJECT_V2_ITEM_STATUS_CHANGED_EVENT]) { nodes {
-  ... on ProjectV2ItemStatusChangedEvent { createdAt status actor { login ... on User { name } } project { number owner { ... on Organization { login } ... on User { login } } } }
-  ... on IssueFieldChangedEvent { createdAt newValue actor { login ... on User { name } } issueField { ... on IssueFieldSingleSelect { name } } }
-  ... on IssueFieldAddedEvent { createdAt value actor { login ... on User { name } } issueField { ... on IssueFieldSingleSelect { name } } }
+  ... on ProjectV2ItemStatusChangedEvent { createdAt status actor { __typename login ... on User { name } } project { number owner { ... on Organization { login } ... on User { login } } } }
+  ... on IssueFieldChangedEvent { createdAt newValue actor { __typename login ... on User { name } } issueField { ... on IssueFieldSingleSelect { name } } }
+  ... on IssueFieldAddedEvent { createdAt value actor { __typename login ... on User { name } } issueField { ... on IssueFieldSingleSelect { name } } }
 } }`;
 
-// Labels and field values are asked for only when a rule reads them.
-function issueFields(rules = []) {
-  return [rules.some((r) => r.target === "label") && LABELS, rules.some((r) => r.target === "field") && FIELD_VALUES, TIMELINE].filter(Boolean).join("\n");
+// "Who worked on it" mode. Each kind of action is worth points, set in the settings: 0 (ignore),
+// 1 (normal) or 2 (important). A person's points add up; whoever has most comes first, and nobody
+// with 0 points shows. With "recent counts more", work from the last 7 days counts double.
+// "move" is moving the card between the columns of the board view (see columnsOf); "fields" is any
+// other field, like Release or Priority. Mentions of the issue from elsewhere never count.
+const ACTIVITY_TYPES = {
+  IssueComment: ["ISSUE_COMMENT", "commented", "comments"],
+  AssignedEvent: ["ASSIGNED_EVENT", "assigned someone", "assign"],
+  UnassignedEvent: ["UNASSIGNED_EVENT", "unassigned someone", "assign"],
+  ClosedEvent: ["CLOSED_EVENT", "closed it", "close"],
+  ReopenedEvent: ["REOPENED_EVENT", "reopened it", "close"],
+  LabeledEvent: ["LABELED_EVENT", "added a label", "labels"],
+  UnlabeledEvent: ["UNLABELED_EVENT", "removed a label", "labels"],
+};
+const WEIGHT_KEYS = ["comments", "move", "assign", "close", "open", "labels", "fields"];
+const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
+const ACTIVITY_LAST = 100;
+const OPENER = "opener: author { login ... on User { name } } openedAt: createdAt";
+
+// The stored weights, each 0, 1 or 2; anything else falls back to the default.
+function parseWeights(raw) {
+  const out = {};
+  for (const k of WEIGHT_KEYS) {
+    const v = raw && typeof raw === "object" ? raw[k] : undefined;
+    out[k] = [0, 1, 2].includes(v) ? v : DEFAULTS.activityWeights[k];
+  }
+  return out;
+}
+
+// Only the event types worth points are asked for. Field changes come from TIMELINE, always asked.
+function activityQuery(weights) {
+  const types = Object.entries(ACTIVITY_TYPES).filter(([, [, , kind]]) => weights[kind] > 0);
+  const parts = weights.open > 0 ? [OPENER] : [];
+  if (types.length) {
+    parts.push(`activity: timelineItems(last: ${ACTIVITY_LAST}, itemTypes: [${types.map(([, [t]]) => t).join(", ")}]) { totalCount nodes {
+  __typename
+${types.map(([t]) => `  ... on ${t} { createdAt ${t === "IssueComment" ? "author" : "actor"} { login ... on User { name } } }`).join("\n")}
+} }`);
+  }
+  return parts.join("\n");
+}
+
+// Labels and field values are asked for only when a rule reads them, activity only when people are watched.
+function issueFields(rules = [], watch = [], weights = DEFAULTS.activityWeights) {
+  return [rules.some((r) => r.target === "label") && LABELS, rules.some((r) => r.target === "field") && FIELD_VALUES, TIMELINE, watch.length && activityQuery(weights)].filter(Boolean).join("\n");
+}
+
+// Whether a timeline event changed the followed field: an issue field with that name, or the board's
+// own Status column on this board when the setting is "Status".
+function isTracked(n, settings) {
+  const field = String(settings.field || "").toLowerCase();
+  if (n?.issueField) return n.issueField.name?.toLowerCase() === field;
+  if (n?.project) return field === "status" && n.project.number === settings.number && String(n.project.owner?.login || "").toLowerCase() === String(settings.owner || "").toLowerCase();
+  return false;
+}
+
+// The watched people who worked on the issue, most points first, then whoever acted last. Each has
+// their points, how many of each kind of action they did, and their latest action, so the board can
+// explain the order. settings.columns says what the columns are: { owner, number, field }.
+function participants(issue, settings, now = Date.now()) {
+  const watch = settings.watch || [];
+  if (!watch.length) return [];
+  const weights = settings.weights || DEFAULTS.activityWeights;
+  const cols = settings.columns || settings;
+  const people = new Map();
+  const note = (who, at, what, kind) => {
+    const login = String(who?.login || "").toLowerCase();
+    if (!watch.includes(login) || !at || !(weights[kind] > 0)) return;
+    if (!people.has(login)) people.set(login, { login: who.login, name: String(who.name || "").trim().split(/\s+/)[0] || null, points: 0, did: {}, at: "", what: "" });
+    const p = people.get(login);
+    p.did[kind] = (p.did[kind] || 0) + 1;
+    p.points += weights[kind] * (settings.recent && now - Date.parse(at) < RECENT_MS ? 2 : 1);
+    if (at > p.at) Object.assign(p, { at, what });
+  };
+  note(issue?.opener, issue?.openedAt, "opened it", "open");
+  for (const n of issue?.timelineItems?.nodes || []) {
+    const name = n?.issueField?.name || (n?.project ? "Status" : "");
+    if (!name) continue;
+    if (isTracked(n, cols)) note(n.actor, n.createdAt, `moved it to ${n.newValue ?? n.value ?? n.status}`, "move");
+    else note(n.actor, n.createdAt, `changed ${name}`, "fields");
+  }
+  for (const n of issue?.activity?.nodes || []) {
+    const [, what, kind] = ACTIVITY_TYPES[n?.__typename] || [];
+    if (what) note(n.author || n.actor, n.createdAt, what, kind);
+  }
+  return [...people.values()].sort((a, b) => b.points - a.points || (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }
 
 // Owner, repository and number come from page links, so they go in as GraphQL variables, never into the query text.
@@ -150,20 +243,20 @@ function batchQuery(keys, fields = issueFields()) {
 // - an issue field (like "QA Status") changed or set, when its name matches the setting;
 // - the board's own Status column changed, when the setting is "Status" and the event is on this board.
 function latestChange(nodes, settings) {
-  const field = String(settings.field || "").toLowerCase();
-  const owner = String(settings.owner || "").toLowerCase();
-  const events = (nodes || []).filter((n) => {
-    if (n?.issueField) return n.issueField.name?.toLowerCase() === field;
-    if (n?.project) return field === "status" && n.project.number === settings.number && String(n.project.owner?.login || "").toLowerCase() === owner;
-    return false;
-  });
+  const events = (nodes || []).filter((n) => isTracked(n, settings));
   // Mixed event types are not guaranteed to come back in time order, so sort them.
   events.sort((x, y) => String(x.createdAt).localeCompare(String(y.createdAt)));
+  const value = (e) => e.newValue ?? e.value ?? e.status ?? null;
   const last = events[events.length - 1];
   if (!last) return { status: null };
+  // The status is the latest change, whoever made it. The badge goes to the last person (not a bot,
+  // like a board's own "item added" workflow) who set that same value. Only bots: no badge.
+  const status = value(last);
+  const by = events.findLast((e) => e.actor?.__typename !== "Bot" && value(e) === status);
+  if (!by) return { status, login: null };
   // The first word of the GitHub profile name, for people the settings do not name.
-  const name = String(last.actor?.name || "").trim().split(/\s+/)[0] || null;
-  return { status: last.newValue ?? last.value ?? last.status ?? null, login: last.actor?.login ?? "ghost", name, at: last.createdAt };
+  const name = String(by.actor?.name || "").trim().split(/\s+/)[0] || null;
+  return { status, login: by.actor?.login ?? "ghost", name, at: by.createdAt };
 }
 
 // Who set the status, plus a { text, color, value? } tag for each card colour rule that matches,
@@ -201,6 +294,12 @@ function summarize(issue, settings) {
     }
     tags.push({ text, color: r.color, ...(shown ? { value: shown } : {}) });
   }
+  if (settings.track === "activity") {
+    // Only the newest activity is read. When an issue has more, older comments are not counted.
+    const activity = issue?.activity;
+    const partial = Boolean(activity && activity.totalCount > (activity.nodes || []).length);
+    return { people: participants(issue, settings), ...(partial ? { partial } : {}), tags };
+  }
   return { ...latestChange(issue?.timelineItems?.nodes, settings), tags };
 }
 
@@ -208,7 +307,7 @@ function summarize(issue, settings) {
 // Small batches avoid most of it, and any empty answer is asked again on its own batch before it is trusted.
 async function fetchChanges(keys, settings) {
   const { token } = settings;
-  const fields = issueFields(settings.rules);
+  const fields = issueFields(settings.rules, settings.watch, settings.weights);
   const out = {};
   const chunks = [];
   for (let i = 0; i < keys.length; i += BATCH) chunks.push(keys.slice(i, i + BATCH));
@@ -218,7 +317,9 @@ async function fetchChanges(keys, settings) {
     const data = await graphql(token, query, variables);
     chunk.forEach((k, j) => {
       const issue = data[`i${j}`]?.issue;
-      if (issue?.timelineItems?.nodes?.length) out[k] = summarize(issue, settings);
+      // In activity mode an issue counts as answered when either list has something.
+      const answered = issue?.timelineItems?.nodes?.length || (settings.watch?.length && (issue?.activity?.nodes?.length || issue?.opener));
+      if (answered) out[k] = summarize(issue, settings);
       else empty.push(k);
     });
   });
@@ -266,12 +367,12 @@ async function lookupCards(keys, settings) {
   for (const k of new Set(keys)) {
     if (!isKey(k)) continue;
     const c = cardCache.get(k);
-    if (c && now - c.ts < CARD_TTL_MS) result[k] = c;
+    if (c && now - c.ts < CARD_TTL_MS && c.cols === colsKey(settings)) result[k] = c;
     else missing.push(k);
   }
   const fresh = await fetchChanges(missing, settings);
   for (const [k, v] of Object.entries(fresh)) {
-    const entry = { ts: now, ...v };
+    const entry = { ts: now, ...v, cols: colsKey(settings) };
     if (gen === generation) cardCache.set(k, entry);
     result[k] = entry;
   }
@@ -281,25 +382,88 @@ async function lookupCards(keys, settings) {
 
 // Whatever is already known about these cards, however old (up to 30 minutes), without asking GitHub.
 // The board draws this first, then asks for fresh answers with "lookup".
-async function lookupCached(keys) {
-  const settings = await getSettings();
+async function lookupCached(keys, view) {
+  const settings = await withColumns(await getSettings(), view, false);
   if (!settings.token) return { result: {} };
   await loadCardCache();
   pruneCardCache(Date.now());
   const result = {};
-  for (const k of new Set(keys)) if (isKey(k) && cardCache.has(k)) result[k] = cardCache.get(k);
-  return { result, statuses: settings.statuses, names: settings.names, features: settings.features };
+  for (const k of new Set(keys)) if (isKey(k) && cardCache.get(k)?.cols === colsKey(settings)) result[k] = cardCache.get(k);
+  return { result, ...boardView(settings) };
 }
 
-async function lookup(keys) {
-  const settings = await getSettings();
+// --- The columns of the board view, for "Who worked on it" -------------------------------------
+// Moving a card between the columns you see counts as working on it. GitHub says which field a
+// view's columns (or groups, in a table) come from. No view, or a view without columns: the board's
+// own Status. Each answer is kept for 10 minutes; the last one is also kept for My cards.
+
+const VIEW_TTL_MS = 10 * 60 * 1000;
+const VIEW_QUERY = `query($owner: String!, $number: Int!, $view: Int!) {
+  organization(login: $owner) { projectV2(number: $number) { view(number: $view) {
+    verticalGroupByFields(first: 1) { nodes { ... on ProjectV2FieldCommon { name } } }
+    groupByFields(first: 1) { nodes { ... on ProjectV2FieldCommon { name } } }
+  } } }
+}`;
+const viewCache = new Map(); // "owner/number/view" -> { ts, run }
+
+// The view a board tab shows, as sent by the content script. It comes from the page, so it is checked.
+function pageView(v) {
+  if (!v || typeof v !== "object" || !/^[A-Za-z0-9-]+$/.test(String(v.owner))) return null;
+  const number = Number(v.number);
+  const view = Number(v.view);
+  return Number.isInteger(number) && number > 0 && Number.isInteger(view) && view > 0 ? { owner: String(v.owner), number, view } : null;
+}
+
+async function columnsOf(settings, page, ask = true) {
+  if (page) {
+    const key = `${page.owner}/${page.number}/${page.view}`.toLowerCase();
+    let hit = viewCache.get(key);
+    if (!hit || Date.now() - hit.ts >= VIEW_TTL_MS) {
+      if (!ask) return null;
+      hit = {
+        ts: Date.now(),
+        run: boardQuery({ ...settings, owner: page.owner, number: page.number }, VIEW_QUERY, { view: page.view })
+          .then((p) => p?.view?.verticalGroupByFields?.nodes?.[0]?.name || p?.view?.groupByFields?.nodes?.[0]?.name || "Status")
+          .catch(() => "Status"),
+      };
+      viewCache.set(key, hit);
+    }
+    const cols = { owner: page.owner, number: page.number, field: await hit.run };
+    api.storage.session?.set({ lastColumns: cols });
+    return cols;
+  }
+  const { lastColumns } = (await api.storage.session?.get("lastColumns")) || {};
+  return lastColumns || { owner: settings.owner, number: settings.number, field: "Status" };
+}
+
+// In "Who worked on it" mode, adds the columns of the view to the settings.
+async function withColumns(settings, view, ask = true) {
+  if (settings.track !== "activity") return settings;
+  const columns = await columnsOf(settings, pageView(view), ask);
+  return columns ? { ...settings, columns } : settings;
+}
+
+// Answers depend on the columns in "Who worked on it" mode, so cached ones are kept apart per columns.
+function colsKey(settings) {
+  const c = settings.columns;
+  return c ? `${c.owner}/${c.number}:${c.field}`.toLowerCase() : undefined;
+}
+
+// What the board needs besides the per-card answers, to draw them.
+function boardView(settings) {
+  return { statuses: settings.statuses, names: settings.names, features: settings.features, track: settings.track, ...(settings.track === "activity" ? { weights: settings.weights, recent: settings.recent } : {}) };
+}
+
+async function lookup(keys, view) {
+  let settings = await getSettings();
   if (!settings.token) return { error: "no-token" };
   // With badges and card colours both off, the board shows only the copy button: nothing to ask.
-  if (!settings.features.badges && !settings.rules.length) return { result: {}, statuses: settings.statuses, names: settings.names, features: settings.features };
+  if (!settings.features.badges && !settings.rules.length) return { result: {}, ...boardView(settings) };
   try {
-    return { result: await lookupCards(keys, settings), statuses: settings.statuses, names: settings.names, features: settings.features };
+    settings = await withColumns(settings, view);
+    return { result: await lookupCards(keys, settings), ...boardView(settings) };
   } catch (e) {
-    return { error: String(e.message || e), result: {}, statuses: settings.statuses, names: settings.names, features: settings.features };
+    return { error: String(e.message || e), result: {}, ...boardView(settings) };
   }
 }
 
@@ -365,6 +529,7 @@ async function buildBasket() {
   if (!settings.features.cards) return { error: "off" };
   if (!settings.token) return { error: "no-token" };
   if (!settings.owner || !Number.isInteger(settings.number)) return { error: "no-board" };
+  if (settings.track === "activity") return activityBasket(settings);
   if (!settings.statuses.length) return { error: "Add at least one status in the settings." };
   const login = await getViewer(settings.token);
   const q = `${settings.basketFilter} ${fieldSlug(settings.field)}:${settings.statuses.map(quote).join(",")}`.trim();
@@ -380,6 +545,29 @@ async function buildBasket() {
   });
   for (const g of groups) g.items.sort((a, b) => a.at.localeCompare(b.at)); // longest held first
   return { login, groups, project: `${settings.owner}/${settings.number}`, projectUrl: url, updated: Date.now() };
+}
+
+// Who worked on it: the open cards the user worked on, longest since they last did something first.
+// There is no status to filter by, so every open card on the board is read (cached like the board's).
+// My cards is not on a board view: it uses the columns of the last view the board showed.
+async function activityBasket(settings) {
+  if (!settings.watch.length) return { error: "Add the people to watch in the settings." };
+  settings = await withColumns(settings, null);
+  const login = await getViewer(settings.token);
+  const me = login.toLowerCase();
+  const { items, url } = await projectItems(settings, `${settings.basketFilter} is:open`.trim());
+  const keys = items.map((it) => `${it.repository.nameWithOwner}#${it.number}`);
+  const who = await lookupCards(keys, settings);
+  const group = { status: "Active", items: [] };
+  items.forEach((it, i) => {
+    const people = who[keys[i]]?.people || [];
+    const mine = people.find((p) => p.login.toLowerCase() === me);
+    if (!mine) return;
+    const others = people.filter((p) => p !== mine).map((p) => settings.names[p.login.toLowerCase()]?.name || p.name || p.login);
+    group.items.push({ repo: it.repository.nameWithOwner, number: it.number, title: it.title, url: it.url, state: it.state, at: mine.at, with: others, tags: who[keys[i]].tags || [] });
+  });
+  group.items.sort((a, b) => a.at.localeCompare(b.at));
+  return { login, groups: [group], track: "activity", project: `${settings.owner}/${settings.number}`, projectUrl: url, updated: Date.now() };
 }
 
 async function setBadge(data) {
@@ -499,8 +687,8 @@ async function testToken(token) {
 api.runtime.onMessage.addListener((msg, sender, reply) => {
   // Only accept messages from this extension's own pages and content scripts.
   if (sender.id !== api.runtime.id) return false;
-  if (msg?.type === "lookup") lookup(Array.isArray(msg.keys) ? msg.keys.slice(0, 1000) : []).then(reply);
-  else if (msg?.type === "lookupCached") lookupCached(Array.isArray(msg.keys) ? msg.keys.slice(0, 1000) : []).then(reply);
+  if (msg?.type === "lookup") lookup(Array.isArray(msg.keys) ? msg.keys.slice(0, 1000) : [], msg.view).then(reply);
+  else if (msg?.type === "lookupCached") lookupCached(Array.isArray(msg.keys) ? msg.keys.slice(0, 1000) : [], msg.view).then(reply);
   else if (msg?.type === "basket") basket(msg.force === true).then(reply);
   else if (msg?.type === "basketSnapshot") (api.storage.session ? api.storage.session.get("basketSnapshot") : Promise.resolve({})).then((s) => reply(s.basketSnapshot || null));
   else if (msg?.type === "testToken") testToken(msg.token).then(reply);

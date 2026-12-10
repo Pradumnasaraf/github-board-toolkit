@@ -336,3 +336,52 @@ describe("drawing at once after a reload", () => {
     assert.deepEqual(JSON.parse(JSON.stringify(await send({ type: "lookupCached", keys: ["acme-labs/api#1"] }))).result, {});
   });
 });
+
+describe("Who worked on it follows the columns of the board view", () => {
+  const view = { owner: "acme-labs", number: 7, view: 3 };
+  const fieldEvent = (name, value, login, at) => ({ createdAt: at, newValue: value, actor: { login }, issueField: { name } });
+  const gh = () => fakeGitHub((q) => {
+    if (q.includes("verticalGroupByFields")) return { organization: { projectV2: { view: { verticalGroupByFields: { nodes: [{ name: "Stage" }] }, groupByFields: { nodes: [] } } } } };
+    return {
+      i0: {
+        issue: {
+          ...issue({ events: [fieldEvent("Stage", "Triage", "alexk", "2026-12-03T10:00:00Z"), fieldEvent("Release", "2.1", "samlee", "2026-12-07T10:00:00Z")] }),
+          activity: { totalCount: 0, nodes: [] },
+        },
+      },
+    };
+  });
+  const storage = { token: "t", project: "acme-labs/7", track: "activity", watch: "alexk, samlee" };
+
+  test("moving the card between the view's columns counts, other fields do not", async () => {
+    const g = gh();
+    const { send } = loadServiceWorker({ storage, fetch: g.fetch });
+    const res = await send({ type: "lookup", keys: ["acme-labs/web#1"], view });
+    assert.deepEqual(JSON.parse(JSON.stringify(res.result["acme-labs/web#1"].people.map((p) => [p.login, p.what]))), [["alexk", "moved it to Triage"]]);
+    const asked = g.calls.find((c) => c.query.includes("verticalGroupByFields"));
+    assert.deepEqual(asked.variables, { owner: "acme-labs", number: 7, view: 3 });
+  });
+
+  test("the view is asked once, then remembered", async () => {
+    const g = gh();
+    const { send } = loadServiceWorker({ storage, fetch: g.fetch });
+    await send({ type: "lookup", keys: ["acme-labs/web#1"], view });
+    await send({ type: "lookup", keys: ["acme-labs/web#2"], view });
+    assert.equal(g.calls.filter((c) => c.query.includes("verticalGroupByFields")).length, 1);
+  });
+
+  test("Who set the status never asks for the view", async () => {
+    const g = gh();
+    const { send } = loadServiceWorker({ storage: { ...storage, track: "field" }, fetch: g.fetch });
+    await send({ type: "lookup", keys: ["acme-labs/web#1"], view });
+    assert.equal(g.calls.filter((c) => c.query.includes("verticalGroupByFields")).length, 0);
+  });
+
+  test("a view from the page is checked before use", () => {
+    const { context } = loadServiceWorker();
+    assert.equal(context.pageView({ owner: "acme labs", number: 7, view: 3 }), null);
+    assert.equal(context.pageView({ owner: "acme", number: "x", view: 3 }), null);
+    assert.equal(context.pageView(null), null);
+    assert.deepEqual(JSON.parse(JSON.stringify(context.pageView({ owner: "acme", number: "7", view: 3 }))), { owner: "acme", number: 7, view: 3 });
+  });
+});

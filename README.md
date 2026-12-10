@@ -12,7 +12,9 @@ Each feature has its own switch in the settings.
 
 ### On the board
 
-- **Who's on it.** A badge on each card shows who moved it to one of your statuses. It follows the board's Status column, or an issue field such as `QA Status`. Hover it for the date.
+- **Who's on it.** A badge on each card shows who is on it, in one of two ways:
+  - *Who set the status*: who moved it to one of your statuses. It follows the board's Status column, or an issue field such as `QA Status`. Bots are skipped. Hover the badge for the date.
+  - *Who worked on it*: which of the people you watch worked on the issue, with points. Each thing they do earns points: by default 1 for a comment, moving the card between the columns you see, assigning someone or closing it, and 0 for labels and other fields like Release or Priority, which are often changed in bulk. Whoever has the most points comes first. Two people show as one badge with both names; three or more show as overlapping pictures, with every name on hover. Click the badge to see everyone's points and what they did.
 - **Card colours.** Your rules give matching cards a coloured border and a tag, for example *Priority is P0* or *Label is bug*. Free-text fields, like Customer, can show the card's value in the tag: `Customer · Globex`.
 - **Copy link.** A button after `repo #123` copies the issue link.
 
@@ -20,8 +22,8 @@ Each feature has its own switch in the settings.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/popup-dark.png"><img align="right" src="docs/screenshots/popup-light.png" alt="The My cards popup: counts per status, then your cards, longest held first" width="300"></picture>
 
-- **My cards.** The cards you hold, grouped by status, longest held first, with the same tags as the board.
-- **A number on the icon.** How many cards you have in your first status, refreshed every 5 minutes.
+- **My cards.** The cards you hold, grouped by status, longest held first, with the same tags as the board. With *Who worked on it*, the open cards you worked on.
+- **A number on the icon.** How many cards you have in your first status (with *Who worked on it*, how many open cards you worked on), refreshed every 5 minutes.
 - **Instant.** The popup shows the last result at once, then refreshes.
 
 <br clear="right">
@@ -43,10 +45,12 @@ Run `npm install && npm run build`, then load `dist/github-board-toolkit-<versio
 
 1. Click the extension icon, then the settings button.
 2. Paste a GitHub token and click **Connect**. Quick way: `gh auth token | pbcopy`. A classic token with `repo` and `read:project`, or a fine-grained token with *Issues: read* and organization *Projects: read*, also works.
-3. Add your **organization** and **board number** (or paste the board link) and click **Save**.
+3. Add your **organization** and **project number** (or paste the project link) and click **Save**.
 4. Reload the board.
 
 Badges follow the board's **Status** column and **In progress** by default. To use an issue field instead, such as `QA Status`, pick it under **Who's on it**.
+
+To see who worked on each card instead, pick **Who worked on it** under **Who's on it** and add the GitHub logins of the people to watch. Change the points there if you like, then **Save** and reload the board.
 
 ## Settings
 
@@ -55,8 +59,8 @@ Badges follow the board's **Status** column and **In progress** by default. To u
 | Section | What you set | Default |
 |---|---|---|
 | **Connect GitHub** | Your token. | none |
-| **Your board** | Organization and board number. Under **Advanced**: repositories to leave out of My cards, and an extra filter. | none |
-| **Who's on it** | The field and statuses that put a badge on a card. Optional names and colours for people. | on, Status, In progress |
+| **Your project** | Organization and project number. Under **Advanced**: repositories to leave out of My cards, and an extra filter. | none |
+| **Who's on it** | *Who set the status*: the field and statuses that put a badge on a card. *Who worked on it*: the people to watch and the points for each kind of action (ignore, normal or important), plus an option to count the last 7 days double. The columns come from the board view you are on. Optional names and colours for people. | on, Who set the status, Status, In progress |
 | **My cards** | Nothing to set. Off: no popup, no number, and the icon opens the settings. | on |
 | **Card colours** | Rules: a label or field, *is* or *is not*, and a value. Free-text fields can match *any value* and show it in the tag. The first match sets the border. | on, no rules |
 | **Copy link** | Nothing to set. | on |
@@ -74,18 +78,30 @@ A small note in the bottom-right corner of the board tells you when something is
 | *GitHub rejected the token* | The token expired or was revoked. Paste a new one. |
 | *GitHub rate limit reached* | Wait a few minutes. Normal use stays far below GitHub's limit of 5,000 requests an hour. |
 | No badges, no note | Reload the board. Check the extension and the **Who's on it** switch are on. |
+| *Who worked on it*: no badge on a card | None of the people you watch earned points on it. Labels and other fields earn none by default; change that under **Points**. |
+| *Who worked on it*: a person you expected is missing | Check their GitHub login under **People to watch**. Moving a card counts only between the columns of the view you are on. |
+| My cards says *Add the people to watch* | Add at least one login under **People to watch**. |
 
 ## Updating
 
-Pull the latest code (`git pull`), then click the reload icon on the extension card and reload the board. Your settings stay.
+1. Get the new version:
+   - **Cloned with git:** run `git pull` in the folder.
+   - **Downloaded:** download the new release from the [Releases page](../../releases) and unzip it **over the same folder** you loaded before.
+   - **Firefox:** build or download the new `-firefox.zip` and load it again from `about:debugging#/runtime/this-firefox`.
+2. Open the extensions page and click the reload icon on the **GitHub Board Toolkit** card.
+3. Reload any open board tabs. Until then they show *The extension was updated. Reload this page.*
+
+Your token and settings stay, as long as you load the extension from the same folder. Loading it from a new folder makes the browser treat it as a new extension, with empty settings.
+
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## How it works
 
 1. The board script finds the cards on screen.
-2. It draws what it already knows at once, then asks GitHub's GraphQL API for fresh answers: 10 issues per request, 4 requests at a time, only the data your settings need. Answers are reused for 2 minutes and kept until the browser closes, for up to 30 minutes, so a reload draws straight away. The latest change of your status field tells who set it and when.
+2. It draws what it already knows at once, then asks GitHub's GraphQL API for fresh answers: 10 issues per request, 4 requests at a time, only the data your settings need. Answers are reused for 2 minutes and kept until the browser closes, for up to 30 minutes, so a reload draws straight away. The latest change of your status field gives the status; the badge goes to the last person who set that status. Changes made by bots, like a board's own "item added" workflow, never get a badge. With *Who worked on it*, the request also asks for each issue's last 100 actions of the kinds that earn points (comments, assignments, closings, labels) and who opened it, if that earns points, then adds up each watched person's points. Which field makes the columns is asked once per board view and kept for 10 minutes; My cards uses the last view you opened.
 3. GitHub sometimes returns an issue's history empty inside a larger request. Empty answers are asked again on their own, so no card is skipped.
 4. A hidden board tab asks GitHub for nothing until you come back to it. With badges and card colours both off, the board asks nothing at all.
-5. My cards asks the board for the cards in your statuses and keeps the ones you set. It refreshes every 5 minutes, and not at all when switched off.
+5. My cards asks the board for the cards in your statuses and keeps the ones you set. With *Who worked on it*, it reads the board's open cards and keeps the ones you worked on. It refreshes every 5 minutes, and not at all when switched off.
 6. The settings dropdowns read the board once and keep it for 10 minutes.
 
 ## Privacy

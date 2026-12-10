@@ -32,6 +32,8 @@ Load the repository folder as an unpacked extension (`chrome://extensions`, Deve
 
 The README images live in `docs/screenshots/`. `board.png` is rendered from `board-replica.html`, a copy of a project board with made-up data that uses the extension's real stylesheet, so the screenshots never show private repositories. Open it in a browser at 1460 px wide to retake the image.
 
+The settings and popup images are the real pages with made-up sample data (Sam, Alex, `acme-labs/7`, Globex) instead of a real board and token, at 675 px wide and 2x scale, once in light and once in dark.
+
 ## Icons
 
 `assets/icons/icon.svg` is the source. Export it at 16, 32, 48 and 128 px to `assets/icons/icon-<size>.png` with any SVG renderer.

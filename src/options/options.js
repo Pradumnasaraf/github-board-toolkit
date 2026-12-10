@@ -6,7 +6,7 @@ const DEFAULTS = QGT_DEFAULTS;
 const KEYS = [
   "token", "field", "statuses", "project", "hiddenRepos", "basketExtra", "basketFilter", "names",
   "highlights", ...QGT_LEGACY_KEYS,
-  "badgesOn", "cardsOn", "coloursOn", "copyOn",
+  "badgesOn", "cardsOn", "coloursOn", "copyOn", "track", "watch", "activityWeights", "activityRecent",
 ];
 const PEOPLE_COLORS = ["#38bdf8", "#f472b6", "#a78bfa", "#fb923c", "#2dd4bf", "#facc15", "#4ade80"];
 
@@ -101,6 +101,58 @@ const statusTags = tagInput($("status-tags"), $("status-input"));
 const repoTags = tagInput($("repo-tags"), $("repo-input"), {
   normalize: (v) => v.replace(/^https?:\/\/github\.com\//, "").replace(/\/+$/, ""),
 });
+
+// People to watch in activity mode: GitHub logins, a pasted @login or profile link is shortened.
+const watchTags = tagInput($("watch-tags"), $("watch-input"), {
+  normalize: (v) => v.replace(/^https?:\/\/github\.com\//, "").replace(/^@/, "").replace(/\/+$/, ""),
+});
+
+// What Who's on it shows: who set the field to a status, or which watched people worked on the issue.
+const track = () => ($("track-activity").checked ? "activity" : "field");
+function syncTrack() {
+  $("field-mode").hidden = track() === "activity";
+  $("activity-mode").hidden = track() !== "activity";
+}
+for (const id of ["track-field", "track-activity"]) $(id).addEventListener("change", syncTrack);
+
+// Points per kind of action: one row each, Ignore (0), Normal (1) or Important (2).
+const POINT_ROWS = [
+  ["comments", "Comments"],
+  ["move", "Moving the card between columns"],
+  ["assign", "Assigning someone"],
+  ["close", "Closing or reopening"],
+  ["open", "Opening the issue"],
+  ["labels", "Labels"],
+  ["fields", "Other fields, like Release or Priority"],
+];
+for (const [key, text] of POINT_ROWS) {
+  const row = document.createElement("div");
+  row.className = "points-row";
+  row.setAttribute("role", "radiogroup");
+  row.setAttribute("aria-label", text);
+  const name = document.createElement("span");
+  name.textContent = text;
+  row.append(name);
+  for (const [value, label] of [[0, "Ignore"], [1, "Normal"], [2, "Important"]]) {
+    const cell = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = `points-${key}`;
+    input.value = String(value);
+    input.setAttribute("aria-label", `${text}: ${label}`);
+    cell.append(input);
+    row.append(cell);
+  }
+  $("points-rows").append(row);
+}
+const readWeights = () => Object.fromEntries(POINT_ROWS.map(([key]) => [key, Number(document.querySelector(`input[name="points-${key}"]:checked`)?.value ?? DEFAULTS.activityWeights[key])]));
+function fillWeights(stored) {
+  for (const [key] of POINT_ROWS) {
+    const v = [0, 1, 2].includes(stored?.[key]) ? stored[key] : DEFAULTS.activityWeights[key];
+    document.querySelector(`input[name="points-${key}"][value="${v}"]`).checked = true;
+  }
+}
+
 
 // --- Board: organization + number; a pasted board link fills both --------------------------------
 
@@ -450,9 +502,9 @@ function render() {
   const kind = openBox.dataset.options;
   list.replaceChildren();
   shown = [];
-  if (boardState === "loading" || boardState === "idle") list.append(note("Loading from your board…"));
+  if (boardState === "loading" || boardState === "idle") list.append(note("Loading from your project…"));
   else if (boardState === "error") list.append(note(`Could not load choices: ${boardError}`));
-  else if (boardState === "empty") list.append(note("Connect GitHub and save your board first."));
+  else if (boardState === "empty") list.append(note("Connect GitHub and save your project first."));
   else {
     // Chips already in a status or repository box are not offered again.
     const taken = new Set([...(openBox.closest(".tags")?.querySelectorAll(".tag > span:first-child") || [])].map((t) => t.textContent.toLowerCase()));
@@ -463,7 +515,7 @@ function render() {
     shown = shown.slice(0, 200);
     const needsTarget = kind === "value" && !openBox.closest(".rule")?.querySelector(".r-target").value.trim();
     if (needsTarget) list.append(note("Pick a label or field first."));
-    else if (!shown.length) list.append(note(all.length ? "No match. You can type your own." : "Nothing on your board yet."));
+    else if (!shown.length) list.append(note(all.length ? "No match. You can type your own." : "Nothing in your project yet."));
     shown.forEach((v, i) => {
       const li = document.createElement("li");
       li.id = `suggest-${i}`;
@@ -574,6 +626,11 @@ function fill(s) {
   ui.extraFilter.value = extra;
 
   statusTags.set(splitList(s.statuses ?? DEFAULTS.statuses));
+  watchTags.set(splitList(s.watch ?? DEFAULTS.watch));
+  $((s.track ?? DEFAULTS.track) === "activity" ? "track-activity" : "track-field").checked = true;
+  syncTrack();
+  fillWeights(s.activityWeights);
+  $("recent").checked = (s.activityRecent ?? DEFAULTS.activityRecent) === true;
   ui.field.value = s.field || DEFAULTS.field;
 
   ui.people.replaceChildren();
@@ -594,10 +651,19 @@ $("save").addEventListener("click", async () => {
   const number = ui.board.value.trim();
   const needsBoard = isOn("badgesOn", "cardsOn", "coloursOn");
   if (needsBoard && !/^[A-Za-z0-9-]+$/.test(org)) return say(ui.saveResult, "Add the organization.", false);
-  if (needsBoard && !/^\d+$/.test(number)) return say(ui.saveResult, "Add the board number: the number at the end of the board link.", false);
+  if (needsBoard && !/^\d+$/.test(number)) return say(ui.saveResult, "Add the project number: the number after /projects/ in the project link.", false);
   // Statuses are needed only by the features that use them: badges and My cards.
   const statuses = statusTags.get();
-  if (!statuses.length && isOn("badgesOn", "cardsOn")) {
+  const watch = watchTags.get();
+  const activity = track() === "activity";
+  if (activity && !watch.length && isOn("badgesOn", "cardsOn")) {
+    $("watch-input").focus();
+    return say(ui.saveResult, "Add a person to watch, or pick Who set the status.", false);
+  }
+  if (activity && !Object.values(readWeights()).some((v) => v > 0) && isOn("badgesOn", "cardsOn")) {
+    return say(ui.saveResult, "Give at least one thing points, or nobody can show.", false);
+  }
+  if (!activity && !statuses.length && isOn("badgesOn", "cardsOn")) {
     $("status-input").focus();
     return say(ui.saveResult, "Add a status, or turn off Who's on it and My cards.", false);
   }
@@ -614,6 +680,10 @@ $("save").addEventListener("click", async () => {
     basketExtra: ui.extraFilter.value.trim(),
     statuses: statuses.join(", "),
     field: ui.field.value.trim() || DEFAULTS.field,
+    track: track(),
+    watch: watch.join(", "),
+    activityWeights: readWeights(),
+    activityRecent: $("recent").checked,
     names: serializePeople(),
     highlights: serializeRules(),
     ...Object.fromEntries(SWITCHES.map((k) => [k, ui[k].checked])),

@@ -10,7 +10,7 @@ const QGT_DEFAULTS = Object.freeze({
   // "Status" is the board's own Status column. An issue field name (for example "QA Status") works too.
   field: "Status",
   statuses: "In progress",
-  // Set on first use in the settings: organization/board number, for example "acme/7".
+  // Set on first use in the settings: organization/project number, for example "acme/7".
   project: "",
   // Repositories My cards ignores, plus any extra filter in the board's own syntax.
   hiddenRepos: "",
@@ -21,6 +21,17 @@ const QGT_DEFAULTS = Object.freeze({
   // target is "Label" or a field name; op is "is", "not", "starts" (starts with) or "any" (has any value).
   highlights: [],
   staleDays: 3,
+  // What a person badge shows: "field" (Who set the status: who set the field to one of the
+  // statuses) or "activity" (Who worked on it: which watched people did most on the issue).
+  track: "field",
+  // Who worked on it only: the GitHub logins to watch, comma separated. Others never get a badge.
+  watch: "",
+  // Who worked on it only: points per kind of action, 0 (ignore), 1 (normal) or 2 (important).
+  // move: moving the card between the columns of the board view. fields: any other field (like
+  // Release or Priority), often changed in bulk, so ignored by default, like labels.
+  activityWeights: Object.freeze({ comments: 1, move: 1, assign: 1, close: 1, open: 0, labels: 0, fields: 0 }),
+  // Who worked on it only: work from the last 7 days counts double.
+  activityRecent: false,
 });
 
 // Settings saved before Card colours became rules-only kept fixed Customer and P0 colours.

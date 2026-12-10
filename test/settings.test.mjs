@@ -67,6 +67,17 @@ describe("settings defaults", () => {
     assert.equal(s.basketFilter, "");
   });
 
+  test("Who worked on it reads the watched logins, without @, in lower case", async () => {
+    const { context } = loadServiceWorker({ storage: { track: "activity", watch: "@AlexK, samlee" } });
+    const s = plain(await context.getSettings());
+    assert.deepEqual([s.track, s.watch], ["activity", ["alexk", "samlee"]]);
+  });
+
+  test("field mode watches nobody", async () => {
+    const { context } = loadServiceWorker({ storage: { track: "field", watch: "alexk" } });
+    assert.deepEqual(plain((await context.getSettings()).watch), []);
+  });
+
   test("every feature is on by default", async () => {
     const { context } = loadServiceWorker({ storage: {} });
     assert.deepEqual(plain((await context.getSettings()).features), { badges: true, cards: true, copy: true });
