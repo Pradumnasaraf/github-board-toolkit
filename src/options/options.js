@@ -153,7 +153,6 @@ function fillWeights(stored) {
   }
 }
 
-
 // --- Board: organization + number; a pasted board link fills both --------------------------------
 
 function fromBoardLink(text) {

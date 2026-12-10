@@ -317,8 +317,9 @@ async function fetchChanges(keys, settings) {
     const data = await graphql(token, query, variables);
     chunk.forEach((k, j) => {
       const issue = data[`i${j}`]?.issue;
-      // In activity mode an issue counts as answered when either list has something.
-      const answered = issue?.timelineItems?.nodes?.length || (settings.watch?.length && (issue?.activity?.nodes?.length || issue?.opener));
+      // In activity mode an issue counts as answered when either list has something. The issue's
+      // author always comes back, so it does not count: the lists can still be silently empty.
+      const answered = issue?.timelineItems?.nodes?.length || (settings.watch?.length && issue?.activity?.nodes?.length);
       if (answered) out[k] = summarize(issue, settings);
       else empty.push(k);
     });
@@ -414,26 +415,32 @@ function pageView(v) {
   return Number.isInteger(number) && number > 0 && Number.isInteger(view) && view > 0 ? { owner: String(v.owner), number, view } : null;
 }
 
+// ask false: answer only from what is already known (the drawing-at-once path), never from GitHub.
 async function columnsOf(settings, page, ask = true) {
+  const { lastColumns: last } = (await api.storage.session?.get("lastColumns")) || {};
+  const same = (a, b) => String(a?.owner).toLowerCase() === String(b?.owner).toLowerCase() && Number(a?.number) === Number(b?.number);
   if (page) {
     const key = `${page.owner}/${page.number}/${page.view}`.toLowerCase();
     let hit = viewCache.get(key);
     if (!hit || Date.now() - hit.ts >= VIEW_TTL_MS) {
-      if (!ask) return null;
-      hit = {
-        ts: Date.now(),
-        run: boardQuery({ ...settings, owner: page.owner, number: page.number }, VIEW_QUERY, { view: page.view })
-          .then((p) => p?.view?.verticalGroupByFields?.nodes?.[0]?.name || p?.view?.groupByFields?.nodes?.[0]?.name || "Status")
-          .catch(() => "Status"),
-      };
+      // After the worker restarts its memory is empty; the last view seen, if it is this one, still answers.
+      if (!ask) return same(last, page) && last.view === page.view ? last : null;
+      hit = { ts: Date.now() };
+      hit.run = boardQuery({ ...settings, owner: page.owner, number: page.number }, VIEW_QUERY, { view: page.view })
+        .then((p) => p?.view?.verticalGroupByFields?.nodes?.[0]?.name || p?.view?.groupByFields?.nodes?.[0]?.name || "Status")
+        .catch(() => {
+          // A failed answer is not kept, so the next scan asks again.
+          if (viewCache.get(key) === hit) viewCache.delete(key);
+          return "Status";
+        });
       viewCache.set(key, hit);
     }
-    const cols = { owner: page.owner, number: page.number, field: await hit.run };
+    const cols = { owner: page.owner, number: page.number, view: page.view, field: await hit.run };
     api.storage.session?.set({ lastColumns: cols });
     return cols;
   }
-  const { lastColumns } = (await api.storage.session?.get("lastColumns")) || {};
-  return lastColumns || { owner: settings.owner, number: settings.number, field: "Status" };
+  // My cards: the last view seen, when it belongs to the project in the settings.
+  return same(last, settings) ? last : { owner: settings.owner, number: settings.number, field: "Status" };
 }
 
 // In "Who worked on it" mode, adds the columns of the view to the settings.

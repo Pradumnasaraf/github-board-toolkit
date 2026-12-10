@@ -385,3 +385,53 @@ describe("Who worked on it follows the columns of the board view", () => {
     assert.deepEqual(JSON.parse(JSON.stringify(context.pageView({ owner: "acme", number: "7", view: 3 }))), { owner: "acme", number: 7, view: 3 });
   });
 });
+
+describe("Who worked on it: columns and retries", () => {
+  const view = { owner: "acme-labs", number: 7, view: 3 };
+  const storage = { token: "t", project: "acme-labs/7", track: "activity", watch: "alexk", activityWeights: { comments: 1, move: 1, assign: 1, close: 1, open: 1, labels: 0, fields: 0 } };
+
+  test("a failed view lookup is not kept: the next lookup asks again", async () => {
+    let viewCalls = 0;
+    const fetch = async (url, init) => {
+      const { query } = JSON.parse(init.body);
+      if (query.includes("verticalGroupByFields")) {
+        viewCalls += 1;
+        return { ok: false, status: 502, json: async () => ({}) };
+      }
+      return { ok: true, status: 200, json: async () => ({ data: { i0: { issue: { ...issue(), activity: { totalCount: 0, nodes: [] } } } } }) };
+    };
+    const { send } = loadServiceWorker({ storage, fetch });
+    await send({ type: "lookup", keys: ["acme-labs/web#1"], view });
+    await send({ type: "lookup", keys: ["acme-labs/web#1"], view });
+    assert.equal(viewCalls, 2);
+  });
+
+  test("My cards does not borrow the columns of a view from another project", async () => {
+    const { context } = loadServiceWorker({ storage, session: { lastColumns: { owner: "globex", number: 2, view: 1, field: "Stage" } } });
+    const cols = JSON.parse(JSON.stringify(await context.columnsOf(await context.getSettings(), null)));
+    assert.deepEqual(cols, { owner: "acme-labs", number: 7, field: "Status" });
+  });
+
+  test("after a restart, the board still draws at once from the last view's columns", async () => {
+    const card = { ts: Date.now(), people: [{ login: "alexk", points: 1 }], tags: [], cols: "acme-labs/7:stage" };
+    const gh = fakeGitHub(() => ({}));
+    const { send } = loadServiceWorker({ storage, fetch: gh.fetch, session: { lastColumns: { ...view, field: "Stage" }, cards: { "acme-labs/web#1": card } } });
+    const res = await send({ type: "lookupCached", keys: ["acme-labs/web#1"], view });
+    assert.equal(res.result["acme-labs/web#1"].people[0].login, "alexk");
+    assert.equal(gh.calls.length, 0);
+  });
+
+  test("an issue that comes back with only its author is asked again on its own", async () => {
+    const gh = fakeGitHub((q, v) => {
+      if (q.includes("verticalGroupByFields")) return { organization: { projectV2: { view: { verticalGroupByFields: { nodes: [{ name: "Stage" }] }, groupByFields: { nodes: [] } } } } };
+      const n = Object.keys(v).filter((x) => x.startsWith("n")).length;
+      const out = {};
+      for (let i = 0; i < n; i += 1) out[`i${i}`] = { issue: { ...issue(), opener: { login: "alexk" }, openedAt: "2026-12-01T00:00:00Z", activity: { totalCount: 0, nodes: [] } } };
+      return out;
+    });
+    const { send } = loadServiceWorker({ storage, fetch: gh.fetch });
+    await send({ type: "lookup", keys: ["acme-labs/web#1", "acme-labs/web#2"], view });
+    const issueCalls = gh.calls.filter((c) => c.query.includes("issue(number"));
+    assert.equal(issueCalls.length, 3); // one batch, then each issue again on its own
+  });
+});
