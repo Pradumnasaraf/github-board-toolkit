@@ -100,6 +100,8 @@ export function loadBoardScript() {
   const context = vm.createContext({
     chrome: browser.api,
     document: fakeDocument,
+    window: { addEventListener: () => {}, innerWidth: 1280, innerHeight: 800 },
+    location: { pathname: "/orgs/acme-labs/projects/7/views/3" },
     MutationObserver: class { observe() {} },
     setInterval: () => 0,
     setTimeout: () => 0,

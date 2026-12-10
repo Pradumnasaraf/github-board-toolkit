@@ -13,7 +13,7 @@
   padding: 0 10px 0 2px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--qgt-person) 85%, #000);
-  color: #fff;
+  color: var(--qgt-person-text, #fff);
   font-size: 12px;
   font-weight: 500;
   line-height: 20px;
@@ -40,7 +40,7 @@
 .qgt-group:not(.qgt-line .qgt-group) { margin-left: 6px; }
 
 /* The badge is a button in "Who worked on it": click for the points. */
-button.qgt-badge, button.qgt-group { border: 0; margin: 0; font: inherit; cursor: pointer; }
+button.qgt-badge, button.qgt-group { border: 0; margin: 0; font: inherit; line-height: 20px; cursor: pointer; }
 button.qgt-badge { font-size: 12px; font-weight: 500; }
 button.qgt-group { padding: 0 2px; background: transparent; }
 button.qgt-badge:focus-visible, button.qgt-group:focus-visible { outline: 2px solid var(--focus-outlineColor, #0969da); outline-offset: 1px; border-radius: 999px; }
@@ -51,6 +51,9 @@ button.qgt-badge:focus-visible, button.qgt-group:focus-visible { outline: 2px so
   z-index: 10000;
   width: 300px;
   max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 12px;
   border: 1px solid var(--borderColor-default, #d1d9e0);
   border-radius: 10px;

@@ -289,10 +289,12 @@ describe("Points", () => {
     JSON.parse(JSON.stringify(context.participants(i, { field: "Stage", watch: ["samlee", "alexk"], weights: W, ...over }, now))).map((p) => [p.login, p.points]);
   const withActivity = (events, nodes, extra = {}) => ({ ...issue({ events }), activity: { totalCount: nodes.length, nodes }, ...extra });
 
-  test("important actions are worth 2 points and can change who comes first", () => {
-    const i = withActivity([field("Stage", "samlee", "2026-12-01T00:00:00Z"), field("Stage", "samlee", "2026-12-02T00:00:00Z")], [did("IssueComment", "alexk", "2026-12-03T00:00:00Z")]);
-    assert.deepEqual(score(i), [["samlee", 2], ["alexk", 1]]);
-    assert.deepEqual(score(i, { weights: { ...W, comments: 2 } }), [["alexk", 2], ["samlee", 2]]);
+  test("one important action beats one normal action", () => {
+    const i = withActivity([field("Stage", "samlee", "2026-12-05T00:00:00Z")], [did("IssueComment", "alexk", "2026-12-01T00:00:00Z")]);
+    // Both normal: a tie, so whoever acted last (Sam) comes first.
+    assert.deepEqual(score(i), [["samlee", 1], ["alexk", 1]]);
+    // Comments important: Alex's one comment is worth 2 and comes first.
+    assert.deepEqual(score(i, { weights: { ...W, comments: 2 } }), [["alexk", 2], ["samlee", 1]]);
   });
 
   test("ignored actions earn nothing, and nobody with 0 points shows", () => {
@@ -328,5 +330,42 @@ describe("Points", () => {
 
   test("stored points other than 0, 1 or 2 fall back to the defaults", () => {
     assert.deepEqual(JSON.parse(JSON.stringify(context.parseWeights({ comments: 2, move: 7, labels: "x" }))), { ...W, comments: 2 });
+  });
+});
+
+describe("Points: edges", () => {
+  const did = (type, login, at) => ({ __typename: type, createdAt: at, [type === "IssueComment" ? "author" : "actor"]: { login } });
+  const W = { comments: 1, move: 1, assign: 1, close: 1, open: 0, labels: 0, fields: 0 };
+  const now = Date.parse("2026-12-10T00:00:00Z");
+  const DAY = 24 * 60 * 60 * 1000;
+
+  test("recent: exactly 7 days old counts once, just under 7 days counts double", () => {
+    const at = (ms) => new Date(now - ms).toISOString();
+    const i = { ...issue(), activity: { totalCount: 2, nodes: [did("IssueComment", "alexk", at(7 * DAY)), did("IssueComment", "samlee", at(7 * DAY - 1000))] } };
+    const got = JSON.parse(JSON.stringify(context.participants(i, { field: "Stage", watch: ["samlee", "alexk"], weights: W, recent: true }, now))).map((p) => [p.login, p.points]);
+    assert.deepEqual(got, [["samlee", 2], ["alexk", 1]]);
+  });
+
+  test("a long issue says only the newest activity was counted", () => {
+    const i = { ...issue(), activity: { totalCount: 150, nodes: [did("IssueComment", "alexk", "2026-12-01T00:00:00Z")] } };
+    const r = JSON.parse(JSON.stringify(context.summarize(i, { field: "Stage", rules: [], track: "activity", watch: ["alexk"], weights: W })));
+    assert.equal(r.partial, true);
+    const short = { ...issue(), activity: { totalCount: 1, nodes: [did("IssueComment", "alexk", "2026-12-01T00:00:00Z")] } };
+    assert.equal(JSON.parse(JSON.stringify(context.summarize(short, { field: "Stage", rules: [], track: "activity", watch: ["alexk"], weights: W }))).partial, undefined);
+  });
+});
+
+describe("Who set the status: only the latest run counts", () => {
+  const set = (value, login, at, type = "User") => ({ createdAt: at, newValue: value, actor: { __typename: type, login }, issueField: { name: "QA Status" } });
+
+  test("someone who set the value before it moved away is not credited when a bot sets it back", () => {
+    const i = issue({ events: [set("In progress", "samlee", "2026-12-01T00:00:00Z"), set("Done", "alexk", "2026-12-02T00:00:00Z"), set("In progress", "release-bot", "2026-12-03T00:00:00Z", "Bot")] });
+    assert.deepEqual(summarize(i), { status: "In progress", login: null, tags: [] });
+  });
+
+  test("bots changing an issue field are skipped too", () => {
+    const i = issue({ events: [set("In progress", "samlee", "2026-12-01T00:00:00Z"), set("In progress", "release-bot", "2026-12-02T00:00:00Z", "Bot")] });
+    const r = summarize(i);
+    assert.deepEqual([r.status, r.login, r.at], ["In progress", "samlee", "2026-12-01T00:00:00Z"]);
   });
 });

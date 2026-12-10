@@ -20,7 +20,7 @@ describe("project filter", () => {
       if (q.includes("viewer")) return { viewer: { login: "me" } };
       return { organization: { projectV2: { url: "https://github.com/orgs/acme/projects/7", items: { pageInfo: { hasNextPage: false }, nodes: [] } } } };
     });
-    const { send } = loadServiceWorker({ storage: { field: "QA Status", statuses: "In progress, Waiting for clarification", token: "t", project: "acme/7", basketFilter: "-repo:acme/docs" }, fetch: gh.fetch });
+    const { send } = loadServiceWorker({ storage: { cardsOn: true, field: "QA Status", statuses: "In progress, Waiting for clarification", token: "t", project: "acme/7", basketFilter: "-repo:acme/docs" }, fetch: gh.fetch });
     await send({ type: "basket", force: true });
     const items = gh.calls.find((c) => c.query.includes("items(first: 100"));
     assert.equal(items.variables.q, '-repo:acme/docs qa-status:"In progress","Waiting for clarification"');
@@ -34,7 +34,7 @@ describe("project filter", () => {
       return { organization: { projectV2: { url: "u", items: { pageInfo: { hasNextPage: false }, nodes: [] } } } };
     });
     const { send } = loadServiceWorker({
-      storage: { field: "QA Status", token: "t", project: "acme/7", hiddenRepos: "acme/docs, acme/site", basketExtra: "label:bug", statuses: "Ready" },
+      storage: { cardsOn: true, field: "QA Status", token: "t", project: "acme/7", hiddenRepos: "acme/docs, acme/site", basketExtra: "label:bug", statuses: "Ready" },
       fetch: gh.fetch,
     });
     await send({ type: "basket", force: true });
@@ -47,7 +47,7 @@ describe("project filter", () => {
       if (q.includes("viewer")) return { viewer: { login: "me" } };
       return { organization: { projectV2: { url: "u", items: { pageInfo: { hasNextPage: false }, nodes: [] } } } };
     });
-    const { send } = loadServiceWorker({ storage: { field: "QA Status", token: "t", project: "acme/7", hiddenRepos: "", statuses: "Ready" }, fetch: gh.fetch });
+    const { send } = loadServiceWorker({ storage: { cardsOn: true, field: "QA Status", token: "t", project: "acme/7", hiddenRepos: "", statuses: "Ready" }, fetch: gh.fetch });
     await send({ type: "basket", force: true });
     assert.equal(gh.calls.find((c) => c.query.includes("items(first: 100")).variables.q, 'qa-status:"Ready"');
   });
@@ -100,7 +100,7 @@ describe("issue queries", () => {
       }
       return out;
     });
-    const { send } = loadServiceWorker({ storage: { field: "QA Status", statuses: "In progress, Waiting for clarification", token: "t" }, fetch: gh.fetch });
+    const { send } = loadServiceWorker({ storage: { cardsOn: true, field: "QA Status", statuses: "In progress, Waiting for clarification", token: "t" }, fetch: gh.fetch });
     const res = await send({ type: "lookup", keys: ["acme/web#1", "acme/web#2", "acme/web#3"] });
     assert.equal(res.result["acme/web#2"].status, "In progress");
     assert.equal(gh.calls.length, 2);
@@ -151,7 +151,7 @@ describe("basket", () => {
   });
 
   test("keeps only cards set by the signed-in user, grouped by status, longest held first", async () => {
-    const { send, browser } = loadServiceWorker({ storage: { field: "QA Status", statuses: "In progress, Waiting for clarification", token: "t", project: "acme/7", highlights: [{ target: "Customer", op: "any", text: "Customer", color: "#f97316" }] }, fetch: gh().fetch });
+    const { send, browser } = loadServiceWorker({ storage: { cardsOn: true, field: "QA Status", statuses: "In progress, Waiting for clarification", token: "t", project: "acme/7", highlights: [{ target: "Customer", op: "any", text: "Customer", color: "#f97316" }] }, fetch: gh().fetch });
     const res = JSON.parse(JSON.stringify(await send({ type: "basket", force: true })));
     assert.equal(res.login, "me");
     assert.deepEqual(res.groups.map((g) => g.status), ["In progress", "Waiting for clarification"]);
@@ -165,7 +165,7 @@ describe("basket", () => {
 describe("first use", () => {
   test("without a board My cards asks for one and does not call GitHub", async () => {
     const gh = fakeGitHub(() => ({ viewer: { login: "me" } }));
-    const { send, browser } = loadServiceWorker({ storage: { token: "t" }, fetch: gh.fetch });
+    const { send, browser } = loadServiceWorker({ storage: { token: "t", cardsOn: true }, fetch: gh.fetch });
     assert.equal((await send({ type: "basket", force: true })).error, "no-board");
     assert.equal(gh.calls.length, 0);
     assert.equal(browser.badge.text, "");
@@ -263,7 +263,7 @@ describe("fewer GitHub calls", () => {
 
   test("My cards asked for twice at once makes one set of requests", async () => {
     const gh = fakeGitHub((q) => (q.includes("viewer") ? { viewer: { login: "me" } } : board()));
-    const { send } = loadServiceWorker({ storage: { token: "t", project: "acme-labs/7" }, fetch: gh.fetch });
+    const { send } = loadServiceWorker({ storage: { token: "t", project: "acme-labs/7", cardsOn: true }, fetch: gh.fetch });
     await Promise.all([send({ type: "basket", force: true }), send({ type: "basket", force: true })]);
     assert.equal(gh.calls.filter((c) => c.query.includes("items(first: 100")).length, 1);
   });
@@ -280,14 +280,21 @@ describe("My cards switch", () => {
     assert.equal(browser.badge.popup, "");
   });
 
-  test("on: the icon opens the popup", async () => {
+  test("off by default: a fresh install's icon opens the settings, with no timer", async () => {
     const { browser, context } = loadServiceWorker({ storage: {} });
+    await context.applyCardsSwitch();
+    assert.equal(browser.badge.popup, "");
+    assert.equal(browser.api.alarms.created, 0);
+  });
+
+  test("on: the icon opens the popup", async () => {
+    const { browser, context } = loadServiceWorker({ storage: { cardsOn: true } });
     await context.applyCardsSwitch();
     assert.equal(browser.badge.popup, "src/popup/popup.html");
   });
 
   test("the refresh timer is created once, not again on every worker start", async () => {
-    const { browser, context } = loadServiceWorker({ storage: {} });
+    const { browser, context } = loadServiceWorker({ storage: { cardsOn: true } });
     await context.applyCardsSwitch();
     await context.applyCardsSwitch();
     assert.equal(browser.api.alarms.created, 1);
@@ -413,9 +420,9 @@ describe("Who worked on it: columns and retries", () => {
   });
 
   test("after a restart, the board still draws at once from the last view's columns", async () => {
-    const card = { ts: Date.now(), people: [{ login: "alexk", points: 1 }], tags: [], cols: "acme-labs/7:stage" };
+    const card = { ts: Date.now(), people: [{ login: "alexk", points: 1 }], tags: [] };
     const gh = fakeGitHub(() => ({}));
-    const { send } = loadServiceWorker({ storage, fetch: gh.fetch, session: { lastColumns: { ...view, field: "Stage" }, cards: { "acme-labs/web#1": card } } });
+    const { send } = loadServiceWorker({ storage, fetch: gh.fetch, session: { lastColumns: { ...view, field: "Stage" }, cards: { "acme-labs/web#1|acme-labs/7:stage|alexk": card } } });
     const res = await send({ type: "lookupCached", keys: ["acme-labs/web#1"], view });
     assert.equal(res.result["acme-labs/web#1"].people[0].login, "alexk");
     assert.equal(gh.calls.length, 0);
@@ -433,5 +440,99 @@ describe("Who worked on it: columns and retries", () => {
     await send({ type: "lookup", keys: ["acme-labs/web#1", "acme-labs/web#2"], view });
     const issueCalls = gh.calls.filter((c) => c.query.includes("issue(number"));
     assert.equal(issueCalls.length, 3); // one batch, then each issue again on its own
+  });
+});
+
+describe("Who worked on it: caching, switches and My cards", () => {
+  const view = { owner: "acme-labs", number: 7, view: 3 };
+  const grouped = (name) => ({ organization: { projectV2: { view: { verticalGroupByFields: { nodes: [{ name }] }, groupByFields: { nodes: [] } } } } });
+  const moved = (name, value, login, at) => ({ createdAt: at, newValue: value, actor: { login }, issueField: { name } });
+  const issues = (v, make) => Object.fromEntries(Object.keys(v).filter((x) => x.startsWith("n")).map((k) => [`i${k.slice(1)}`, { issue: make(v[k]) }]));
+  const storage = { token: "t", project: "acme-labs/7", track: "activity", watch: "alexk, samlee" };
+
+  test("answers for one view's columns are never shown on a view with other columns", async () => {
+    const gh = fakeGitHub((q, v) => {
+      if (q.includes("verticalGroupByFields")) return grouped(v.view === 3 ? "Stage" : "Status");
+      return issues(v, () => ({ ...issue({ events: [moved("Stage", "Triage", "alexk", "2026-12-01T00:00:00Z")] }), activity: { totalCount: 0, nodes: [] } }));
+    });
+    const { send } = loadServiceWorker({ storage, fetch: gh.fetch });
+    const onStage = await send({ type: "lookup", keys: ["acme-labs/web#1"], view });
+    const onStatus = await send({ type: "lookup", keys: ["acme-labs/web#1"], view: { ...view, view: 4 } });
+    assert.equal(onStage.result["acme-labs/web#1"].people.length, 1);
+    assert.equal(onStatus.result["acme-labs/web#1"].people.length, 0); // Stage moves do not count on a Status view
+    assert.equal(gh.calls.filter((c) => c.query.includes("issue(number")).length >= 2, true);
+  });
+
+  test("with the Who's on it switch off, no activity and no view are asked for", async () => {
+    const gh = fakeGitHub((q, v) => issues(v, () => issue({ events: [moved("Stage", "Triage", "alexk", "2026-12-01T00:00:00Z")] })));
+    const { send } = loadServiceWorker({ storage: { ...storage, badgesOn: false, highlights: [{ target: "Label", op: "is", value: "bug", text: "Bug", color: "#dc2626" }] }, fetch: gh.fetch });
+    await send({ type: "lookup", keys: ["acme-labs/web#1"], view });
+    assert.equal(gh.calls.some((c) => c.query.includes("verticalGroupByFields") || c.query.includes("activity:")), false);
+  });
+
+  test("a failed view lookup shows the error and caches nothing", async () => {
+    let fail = true;
+    const fetch = async (url, init) => {
+      const { query, variables } = JSON.parse(init.body);
+      if (query.includes("verticalGroupByFields")) return fail ? { ok: false, status: 502, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({ data: grouped("Stage") }) };
+      return { ok: true, status: 200, json: async () => ({ data: issues(variables, () => ({ ...issue({ events: [moved("Stage", "Triage", "alexk", "2026-12-01T00:00:00Z")] }), activity: { totalCount: 0, nodes: [] } })) }) };
+    };
+    const { send } = loadServiceWorker({ storage, fetch });
+    const bad = await send({ type: "lookup", keys: ["acme-labs/web#1"], view });
+    assert.match(bad.error, /502/);
+    fail = false;
+    const good = await send({ type: "lookup", keys: ["acme-labs/web#1"], view });
+    assert.equal(good.error, undefined);
+    assert.equal(good.result["acme-labs/web#1"].people[0].login, "alexk");
+  });
+
+  test("settings saved while a lookup waits for the view are not cached with the old answer", async () => {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const gh = fakeGitHub(async (q, v) => {
+      if (q.includes("verticalGroupByFields")) { await gate; return grouped("Stage"); }
+      return issues(v, () => ({ ...issue({ events: [moved("Stage", "Triage", "alexk", "2026-12-01T00:00:00Z")] }), activity: { totalCount: 0, nodes: [] } }));
+    });
+    const { send, browser } = loadServiceWorker({ storage, fetch: gh.fetch });
+    const pending = send({ type: "lookup", keys: ["acme-labs/web#1"], view });
+    await new Promise((r) => setTimeout(r, 0));
+    browser.api.storage.onChanged.fns[0]({ watch: { newValue: "samlee" } }, "local"); // a save
+    release();
+    await pending;
+    const before = gh.calls.filter((c) => c.query.includes("issue(number")).length;
+    await send({ type: "lookup", keys: ["acme-labs/web#1"], view });
+    assert.equal(gh.calls.filter((c) => c.query.includes("issue(number")).length, before + 1); // asked again, not served stale
+  });
+
+  test("an activity list that says it has items but came back empty is asked again", async () => {
+    let round = 0;
+    const gh = fakeGitHub((q, v) => {
+      if (q.includes("verticalGroupByFields")) return grouped("Stage");
+      round += 1;
+      return issues(v, () => ({ ...issue({ events: [moved("Stage", "Triage", "samlee", "2026-12-01T00:00:00Z")] }), activity: round === 1 ? { totalCount: 2, nodes: [] } : { totalCount: 1, nodes: [{ __typename: "IssueComment", createdAt: "2026-12-02T00:00:00Z", author: { login: "alexk" } }] } }));
+    });
+    const { send } = loadServiceWorker({ storage, fetch: gh.fetch });
+    const res = await send({ type: "lookup", keys: ["acme-labs/web#1"], view });
+    assert.deepEqual(JSON.parse(JSON.stringify(res.result["acme-labs/web#1"].people.map((p) => p.login))).sort(), ["alexk", "samlee"]);
+  });
+
+  test("My cards counts the user even when not watched, reads only open cards, and names the others", async () => {
+    const items = [
+      { number: 1, title: "Mine", url: "u1", state: "OPEN", repository: { nameWithOwner: "acme-labs/web" } },
+      { number: 2, title: "Not mine", url: "u2", state: "OPEN", repository: { nameWithOwner: "acme-labs/web" } },
+    ];
+    const gh = fakeGitHub((q, v) => {
+      if (q.includes("viewer")) return { viewer: { login: "Kim" } };
+      if (q.includes("items(first: 100")) return { organization: { projectV2: { url: "https://p", items: { pageInfo: { hasNextPage: false }, nodes: items.map((content) => ({ content })) } } } };
+      return issues(v, (n) => ({
+        ...issue({ events: [moved("Status", "Doing", n === 1 ? "kim" : "alexk", "2026-12-01T00:00:00Z")] }),
+        activity: { totalCount: 1, nodes: [{ __typename: "IssueComment", createdAt: "2026-12-02T00:00:00Z", author: { login: "alexk" } }] },
+      }));
+    });
+    const { send, browser } = loadServiceWorker({ storage: { ...storage, watch: "alexk", cardsOn: true, field: "Status" }, fetch: gh.fetch });
+    const res = JSON.parse(JSON.stringify(await send({ type: "basket", force: true })));
+    assert.equal(gh.calls.find((c) => c.query.includes("items(first: 100")).variables.q, "is:open");
+    assert.deepEqual(res.groups[0].items.map((i) => [i.number, i.with]), [[1, ["alexk"]]]);
+    assert.equal(browser.badge.text, "1");
   });
 });

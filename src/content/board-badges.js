@@ -43,6 +43,15 @@ function personColor(login, names) {
   return PALETTE[h % PALETTE.length];
 }
 
+// Dark text on light person colours (yellow, green), white on the rest, so names stay readable.
+function textOn(hex) {
+  const m = String(hex).match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!m) return "#fff";
+  const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.35 ? "#1f2328" : "#fff";
+}
+
 // The top row of a board card ("repo #123" + avatar) is the highest ancestor of the label that does
 // not also contain the title link. Our line goes right after it, however deeply GitHub nests the card.
 function topRow(card, anchor, link) {
@@ -65,6 +74,7 @@ function ownerBadge(info, cls, who, color) {
   const b = document.createElement("span");
   b.className = `qgt-badge ${cls}`;
   b.style.setProperty("--qgt-person", color);
+  b.style.setProperty("--qgt-person-text", textOn(color));
   b.title = `${info.status} · set by ${info.login} · ${new Date(info.at).toLocaleString()}`;
   const img = document.createElement("img");
   img.src = `https://github.com/${encodeURIComponent(info.login)}.png?size=32`;
@@ -107,13 +117,22 @@ function didText(did = {}) {
   return Object.keys(KINDS).filter((k) => did[k]).map((k) => (k === "open" ? KINDS.open[0] : `${did[k]} ${did[k] === 1 ? KINDS[k][0] : KINDS[k][1]}`)).join(", ");
 }
 
-// Keeps a click on the badge from opening the card or starting a drag.
+// Keeps a click, a touch or Enter and Space on the badge from opening the card or starting a drag.
 function quiet(el) {
-  for (const type of ["pointerdown", "mousedown", "dragstart"]) el.addEventListener(type, (e) => e.stopPropagation());
+  for (const type of ["pointerdown", "mousedown", "touchstart", "dragstart"]) el.addEventListener(type, (e) => e.stopPropagation());
+  el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
 }
 
-function closePanel() {
-  document.getElementById("qgt-why")?.remove();
+// The badge that opened the panel, so a second click closes it and Escape gives focus back to it.
+let panelOpener = null;
+
+function closePanel(refocus = false) {
+  const panel = document.getElementById("qgt-why");
+  if (!panel) return;
+  panel.remove();
+  panelOpener?.setAttribute("aria-expanded", "false");
+  if (refocus && panelOpener?.isConnected) panelOpener.focus({ preventScroll: true });
+  panelOpener = null;
 }
 
 function whyPanel(anchor, info, names, mode, byKeyboard) {
@@ -165,13 +184,23 @@ function whyPanel(anchor, info, names, mode, byKeyboard) {
   const below = r.bottom + 6 + panel.offsetHeight <= window.innerHeight;
   panel.style.left = `${left}px`;
   panel.style.top = `${below ? r.bottom + 6 : Math.max(8, r.top - 6 - panel.offsetHeight)}px`;
+  panelOpener = anchor;
+  anchor.setAttribute("aria-expanded", "true");
   // Opened with the keyboard: focus moves into the panel. A mouse click leaves focus where it was.
   if (byKeyboard) settings.focus({ preventScroll: true });
 }
 
-document.addEventListener("click", (e) => { if (!e.target.closest?.("#qgt-why, .qgt-why-open")) closePanel(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePanel(); });
-document.addEventListener("scroll", closePanel, true);
+// Closing: any press outside the panel and its badge (caught first, so drags and buttons that stop
+// their clicks count too), Escape (kept from GitHub, so its own side pane stays open), scrolling the
+// page (not the panel itself), or resizing the window.
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest?.("#qgt-why") && !panelOpener?.contains(e.target)) closePanel(); }, true);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !document.getElementById("qgt-why")) return;
+  e.stopPropagation();
+  closePanel(true);
+}, true);
+document.addEventListener("scroll", (e) => { if (!e.target.closest?.("#qgt-why")) closePanel(); }, true);
+window.addEventListener("resize", () => closePanel());
 
 function activityBadge(info, names, mode) {
   const people = info.people;
@@ -180,13 +209,14 @@ function activityBadge(info, names, mode) {
   b.type = "button";
   b.title = `${all}. Click for the points.`;
   b.setAttribute("aria-label", `${all} worked on it. Show points.`);
+  b.setAttribute("aria-haspopup", "dialog");
+  b.setAttribute("aria-expanded", "false");
   quiet(b);
   b.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (document.getElementById("qgt-why")?.dataset.for === info.key) return closePanel();
+    if (panelOpener === b) return closePanel(e.detail === 0);
     whyPanel(b, info, names, mode, e.detail === 0);
-    document.getElementById("qgt-why").dataset.for = info.key;
   });
   // Overlapping pictures, each ringed in the person's colour.
   const stack = document.createElement("span");
@@ -200,6 +230,7 @@ function activityBadge(info, names, mode) {
   if (people.length <= 2) {
     b.className = "qgt-badge qgt-primary qgt-activity qgt-why-open";
     b.style.setProperty("--qgt-person", personColor(people[0].login, names));
+    b.style.setProperty("--qgt-person-text", textOn(personColor(people[0].login, names)));
     const name = document.createElement("span");
     name.className = "qgt-name";
     name.textContent = all;
@@ -276,7 +307,7 @@ function copyButton(url, ref) {
   btn.title = "Copy issue link";
   btn.setAttribute("aria-label", "Copy issue link");
   btn.append(svgIcon(COPY_PATHS));
-  for (const type of ["pointerdown", "mousedown", "dragstart"]) btn.addEventListener(type, (e) => e.stopPropagation());
+  quiet(btn);
   btn.addEventListener("click", async (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -378,6 +409,8 @@ function currentView() {
 }
 
 async function scanOnce() {
+  // A hidden tab asks GitHub for nothing, even when GitHub redraws the board in the background.
+  if (document.hidden) return;
   const found = [];
   document.querySelectorAll("[data-board-card-id], [role='row']").forEach((card) => {
     const c = cardInfo(card);

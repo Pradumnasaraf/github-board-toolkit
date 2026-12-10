@@ -73,14 +73,26 @@ describe("settings defaults", () => {
     assert.deepEqual([s.track, s.watch], ["activity", ["alexk", "samlee"]]);
   });
 
+  test("a fresh install shows Who set the status, with the default points and no recent bonus", async () => {
+    const { context } = loadServiceWorker({ storage: {} });
+    const s = plain(await context.getSettings());
+    assert.deepEqual([s.track, s.watch, s.weights, s.recent], ["field", [], { comments: 1, move: 1, assign: 1, close: 1, open: 0, labels: 0, fields: 0 }, false]);
+  });
+
+  test("stored points and the recent bonus reach the settings", async () => {
+    const { context } = loadServiceWorker({ storage: { track: "activity", watch: "alexk", activityWeights: { comments: 2, labels: 1 }, activityRecent: true } });
+    const s = plain(await context.getSettings());
+    assert.deepEqual([s.weights.comments, s.weights.labels, s.weights.move, s.recent], [2, 1, 1, true]);
+  });
+
   test("field mode watches nobody", async () => {
     const { context } = loadServiceWorker({ storage: { track: "field", watch: "alexk" } });
     assert.deepEqual(plain((await context.getSettings()).watch), []);
   });
 
-  test("every feature is on by default", async () => {
+  test("every feature but My cards is on by default", async () => {
     const { context } = loadServiceWorker({ storage: {} });
-    assert.deepEqual(plain((await context.getSettings()).features), { badges: true, cards: true, copy: true });
+    assert.deepEqual(plain((await context.getSettings()).features), { badges: true, cards: false, copy: true });
   });
 
   test("Card colours off clears every rule, old Customer and P0 settings included", async () => {

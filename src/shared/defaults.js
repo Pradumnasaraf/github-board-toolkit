@@ -3,8 +3,9 @@
 // eslint-disable-next-line no-unused-vars
 const QGT_DEFAULTS = Object.freeze({
   // Feature switches: person badges, My cards (the toolbar list and number), card colours, the copy button.
+  // My cards is off until turned on: it reads the board in the background every 5 minutes.
   badgesOn: true,
-  cardsOn: true,
+  cardsOn: false,
   coloursOn: true,
   copyOn: true,
   // "Status" is the board's own Status column. An issue field name (for example "QA Status") works too.

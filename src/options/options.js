@@ -659,6 +659,11 @@ $("save").addEventListener("click", async () => {
     $("watch-input").focus();
     return say(ui.saveResult, "Add a person to watch, or pick Who set the status.", false);
   }
+  const badLogin = activity && watch.find((l) => !/^[A-Za-z0-9-]+$/.test(l));
+  if (badLogin) {
+    $("watch-input").focus();
+    return say(ui.saveResult, `"${badLogin}" is not a GitHub login. Use the login, like octocat.`, false);
+  }
   if (activity && !Object.values(readWeights()).some((v) => v > 0) && isOn("badgesOn", "cardsOn")) {
     return say(ui.saveResult, "Give at least one thing points, or nobody can show.", false);
   }

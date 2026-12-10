@@ -434,6 +434,7 @@ input:focus, textarea:focus, select:focus, .tags:focus-within { border-color: va
 .segmented input:checked + span { background: var(--accent); color: var(--on-accent); }
 .segmented input:focus-visible + span { box-shadow: var(--focus-ring); }
 @media (prefers-reduced-motion: reduce) { .segmented span { transition: none; } }
+@media (forced-colors: active) { .segmented input:checked + span { outline: 2px solid CanvasText; } }
 
 
 /* Points table: one row per kind of action, three choices each. */
@@ -447,4 +448,4 @@ input:focus, textarea:focus, select:focus, .tags:focus-within { border-color: va
 .points-row input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .points-row input:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 50%; }
 .check.recent { margin-top: 12px; }
-@media (max-width: 560px) { .points-head, .points-row { grid-template-columns: minmax(0, 1fr) repeat(3, 56px); } }
+@media (max-width: 560px) { .points-head, .points-row { grid-template-columns: minmax(0, 1fr) repeat(3, 66px); } }

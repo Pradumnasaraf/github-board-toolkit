@@ -6,6 +6,8 @@ const api = typeof browser !== "undefined" && browser.runtime ? browser : chrome
 const GRAPHQL_URL = "https://api.github.com/graphql";
 const CARD_TTL_MS = 2 * 60 * 1000; // after this a card is asked again
 const CARD_KEEP_MS = 30 * 60 * 1000; // until this an old answer can still be drawn while a fresh one loads
+// My cards in "Who worked on it" reads every open card, so it reuses answers for longer.
+const ACTIVITY_BASKET_TTL_MS = 10 * 60 * 1000;
 const BASKET_TTL_MS = 60 * 1000;
 const BATCH = 10;
 const CONCURRENCY = 4;
@@ -252,7 +254,15 @@ function latestChange(nodes, settings) {
   // The status is the latest change, whoever made it. The badge goes to the last person (not a bot,
   // like a board's own "item added" workflow) who set that same value. Only bots: no badge.
   const status = value(last);
-  const by = events.findLast((e) => e.actor?.__typename !== "Bot" && value(e) === status);
+  // Only the latest run of changes to this value counts: someone who set it before it moved away
+  // and back is not the one who has it now.
+  let by = null;
+  for (let i = events.length - 1; i >= 0 && value(events[i]) === status; i--) {
+    if (events[i].actor?.__typename !== "Bot") {
+      by = events[i];
+      break;
+    }
+  }
   if (!by) return { status, login: null };
   // The first word of the GitHub profile name, for people the settings do not name.
   const name = String(by.actor?.name || "").trim().split(/\s+/)[0] || null;
@@ -319,7 +329,10 @@ async function fetchChanges(keys, settings) {
       const issue = data[`i${j}`]?.issue;
       // In activity mode an issue counts as answered when either list has something. The issue's
       // author always comes back, so it does not count: the lists can still be silently empty.
-      const answered = issue?.timelineItems?.nodes?.length || (settings.watch?.length && issue?.activity?.nodes?.length);
+      // A list that says it has items but returns none was emptied by GitHub too.
+      const act = issue?.activity;
+      const actGap = Boolean(act && act.totalCount > 0 && !act.nodes?.length);
+      const answered = !actGap && (issue?.timelineItems?.nodes?.length || (settings.watch?.length && act?.nodes?.length));
       if (answered) out[k] = summarize(issue, settings);
       else empty.push(k);
     });
@@ -358,8 +371,14 @@ function pruneCardCache(now) {
 
 const isKey = (k) => /^[^/]+\/[^#]+#\d+$/.test(k);
 
-async function lookupCards(keys, settings) {
-  const gen = generation;
+// In "Who worked on it" mode answers depend on the columns and on who is watched (My cards adds the
+// user), so each gets its own entry: two tabs on views with different columns, or the board and My
+// cards, do not throw away or borrow each other's answers.
+const cacheKey = (k, settings) => (settings.columns ? `${k}|${colsKey(settings)}|${(settings.watch || []).join(",")}` : k);
+
+// gen: the settings generation when the caller read the settings, so an answer that started before a
+// settings change is never cached. ttl: how old a cached answer may be.
+async function lookupCards(keys, settings, { gen = generation, ttl = CARD_TTL_MS } = {}) {
   await loadCardCache();
   const now = Date.now();
   pruneCardCache(now);
@@ -367,14 +386,14 @@ async function lookupCards(keys, settings) {
   const missing = [];
   for (const k of new Set(keys)) {
     if (!isKey(k)) continue;
-    const c = cardCache.get(k);
-    if (c && now - c.ts < CARD_TTL_MS && c.cols === colsKey(settings)) result[k] = c;
+    const c = cardCache.get(cacheKey(k, settings));
+    if (c && now - c.ts < ttl) result[k] = c;
     else missing.push(k);
   }
   const fresh = await fetchChanges(missing, settings);
   for (const [k, v] of Object.entries(fresh)) {
-    const entry = { ts: now, ...v, cols: colsKey(settings) };
-    if (gen === generation) cardCache.set(k, entry);
+    const entry = { ts: now, ...v };
+    if (gen === generation) cardCache.set(cacheKey(k, settings), entry);
     result[k] = entry;
   }
   if (missing.length && gen === generation) saveCardCache();
@@ -389,7 +408,7 @@ async function lookupCached(keys, view) {
   await loadCardCache();
   pruneCardCache(Date.now());
   const result = {};
-  for (const k of new Set(keys)) if (isKey(k) && cardCache.get(k)?.cols === colsKey(settings)) result[k] = cardCache.get(k);
+  for (const k of new Set(keys)) if (isKey(k) && cardCache.has(cacheKey(k, settings))) result[k] = cardCache.get(cacheKey(k, settings));
   return { result, ...boardView(settings) };
 }
 
@@ -428,15 +447,16 @@ async function columnsOf(settings, page, ask = true) {
       hit = { ts: Date.now() };
       hit.run = boardQuery({ ...settings, owner: page.owner, number: page.number }, VIEW_QUERY, { view: page.view })
         .then((p) => p?.view?.verticalGroupByFields?.nodes?.[0]?.name || p?.view?.groupByFields?.nodes?.[0]?.name || "Status")
-        .catch(() => {
-          // A failed answer is not kept, so the next scan asks again.
+        .catch((e) => {
+          // A failed answer is not kept, and nothing is counted against wrong columns: the board shows
+          // the error, and the next scan asks again.
           if (viewCache.get(key) === hit) viewCache.delete(key);
-          return "Status";
+          throw e;
         });
       viewCache.set(key, hit);
     }
     const cols = { owner: page.owner, number: page.number, view: page.view, field: await hit.run };
-    api.storage.session?.set({ lastColumns: cols });
+    if (JSON.stringify(cols) !== JSON.stringify(last)) api.storage.session?.set({ lastColumns: cols });
     return cols;
   }
   // My cards: the last view seen, when it belongs to the project in the settings.
@@ -462,13 +482,16 @@ function boardView(settings) {
 }
 
 async function lookup(keys, view) {
+  const gen = generation;
   let settings = await getSettings();
   if (!settings.token) return { error: "no-token" };
+  // With the badge switch off nobody is drawn, so no activity is asked for (card colours may still be on).
+  if (!settings.features.badges) settings = { ...settings, watch: [] };
   // With badges and card colours both off, the board shows only the copy button: nothing to ask.
   if (!settings.features.badges && !settings.rules.length) return { result: {}, ...boardView(settings) };
   try {
-    settings = await withColumns(settings, view);
-    return { result: await lookupCards(keys, settings), ...boardView(settings) };
+    if (settings.watch.length) settings = await withColumns(settings, view);
+    return { result: await lookupCards(keys, settings, { gen }), ...boardView(settings) };
   } catch (e) {
     return { error: String(e.message || e), result: {}, ...boardView(settings) };
   }
@@ -532,17 +555,18 @@ async function projectItems(settings, q, query = ITEMS_QUERY) {
 }
 
 async function buildBasket() {
+  const gen = generation;
   const settings = await getSettings();
   if (!settings.features.cards) return { error: "off" };
   if (!settings.token) return { error: "no-token" };
   if (!settings.owner || !Number.isInteger(settings.number)) return { error: "no-board" };
-  if (settings.track === "activity") return activityBasket(settings);
+  if (settings.track === "activity") return activityBasket(settings, gen);
   if (!settings.statuses.length) return { error: "Add at least one status in the settings." };
   const login = await getViewer(settings.token);
   const q = `${settings.basketFilter} ${fieldSlug(settings.field)}:${settings.statuses.map(quote).join(",")}`.trim();
   const { items, url } = await projectItems(settings, q);
   const keys = items.map((it) => `${it.repository.nameWithOwner}#${it.number}`);
-  const who = await lookupCards(keys, settings);
+  const who = await lookupCards(keys, settings, { gen });
   const groups = settings.statuses.map((status) => ({ status, items: [] }));
   items.forEach((it, i) => {
     const w = who[keys[i]];
@@ -555,16 +579,18 @@ async function buildBasket() {
 }
 
 // Who worked on it: the open cards the user worked on, longest since they last did something first.
+// The user is always counted here, even when not on the watch list.
 // There is no status to filter by, so every open card on the board is read (cached like the board's).
 // My cards is not on a board view: it uses the columns of the last view the board showed.
-async function activityBasket(settings) {
-  if (!settings.watch.length) return { error: "Add the people to watch in the settings." };
-  settings = await withColumns(settings, null);
+async function activityBasket(settings, gen) {
   const login = await getViewer(settings.token);
   const me = login.toLowerCase();
+  // My cards always counts the user, whether or not they are on the watch list.
+  if (!settings.watch.includes(me)) settings = { ...settings, watch: [...settings.watch, me] };
+  settings = await withColumns(settings, null);
   const { items, url } = await projectItems(settings, `${settings.basketFilter} is:open`.trim());
   const keys = items.map((it) => `${it.repository.nameWithOwner}#${it.number}`);
-  const who = await lookupCards(keys, settings);
+  const who = await lookupCards(keys, settings, { gen, ttl: ACTIVITY_BASKET_TTL_MS });
   const group = { status: "Active", items: [] };
   items.forEach((it, i) => {
     const people = who[keys[i]]?.people || [];
