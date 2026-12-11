@@ -1,6 +1,8 @@
-# GitHub Board Toolkit
+<p align="center"><img src="assets/icons/icon-128.png" width="80" height="80" alt="GitHub Board Toolkit logo"></p>
 
-A browser extension that makes GitHub project boards easier to read. See who is on each card, colour the cards that matter, copy links in one click, and keep your own cards in the toolbar.
+<h1 align="center">GitHub Board Toolkit</h1>
+
+<p align="center">A browser extension that makes GitHub project boards easier to read. See who is on each card, colour the cards that matter, copy links in one click, and keep your own cards in the toolbar.</p>
 
 ![A project board with the extension on: person badges, card colours and copy buttons](docs/screenshots/board.png)
 
