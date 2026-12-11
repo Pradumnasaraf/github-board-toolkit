@@ -85,6 +85,7 @@ function render(data) {
   data.groups.forEach((g, gi) => {
     const tile = el("div", `stat s${Math.min(gi, 1)}`);
     tile.style.animationDelay = `${gi * 60}ms`;
+    tile.title = `${g.items.length} ${g.status}`;
     tile.append(el("b", "", String(g.items.length)), el("span", "", g.status));
     stats.append(tile);
   });
