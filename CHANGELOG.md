@@ -1,3 +1,12 @@
+# [1.4.0](https://github.com/Pradumnasaraf/github-board-toolkit/compare/v1.3.0...v1.4.0) (2026-12-11)
+
+
+### Features
+
+* simpler settings, steadier board, new look ([#8](https://github.com/Pradumnasaraf/github-board-toolkit/issues/8)) ([06e1787](https://github.com/Pradumnasaraf/github-board-toolkit/commit/06e178729558b4b75075e901f0823b52bd8f4996))
+
+
+
 # [1.3.0](https://github.com/Pradumnasaraf/github-board-toolkit/compare/v1.2.0...v1.3.0) (2026-12-10)
 
 
