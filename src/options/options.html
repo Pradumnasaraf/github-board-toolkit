@@ -33,15 +33,28 @@
         <h2>Connect GitHub</h2>
         <p>Paste a GitHub token. It stays in this browser.</p>
       </div>
-      <label class="field">
-        <span class="label">Token</span>
-        <span class="input-group">
-          <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your token">
-          <button class="btn ghost" id="reveal" type="button" aria-pressed="false">Show</button>
-          <button class="btn" id="test" type="button">Connect</button>
-        </span>
-      </label>
-      <p class="help">Quick way: run <code>gh auth token | pbcopy</code> and paste.</p>
+      <div class="account" id="account" hidden>
+        <img class="account-avatar" id="account-avatar" alt="" width="40" height="40">
+        <div class="account-text">
+          <strong id="account-name"></strong>
+          <span id="account-login"></span>
+        </div>
+        <div class="account-actions">
+          <button class="btn ghost" id="change-token" type="button">Change token</button>
+          <button class="btn ghost" id="disconnect" type="button">Disconnect</button>
+        </div>
+      </div>
+      <div id="token-form">
+        <label class="field">
+          <span class="label">Token</span>
+          <span class="input-group">
+            <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your token">
+            <button class="btn ghost" id="reveal" type="button" aria-pressed="false">Show</button>
+            <button class="btn" id="test" type="button">Connect</button>
+          </span>
+        </label>
+        <p class="help">It connects as soon as you paste it. Quick way: run <code>gh auth token | pbcopy</code>.</p>
+      </div>
       <p class="result" id="token-result" role="status"></p>
     </section>
 
@@ -49,19 +62,14 @@
       <div class="panel-head">
         <span class="step">02</span>
         <h2>Your project</h2>
-        <p>The GitHub project to read. You can paste its link.</p>
+        <p>Open your project on GitHub, copy the link from the address bar and paste it here.</p>
       </div>
       <div class="feature-body" data-needs="badgesOn cardsOn coloursOn">
-      <div class="pair">
-        <label class="field">
-          <span class="label">Organization</span>
-          <input id="org" type="text" spellcheck="false" autocomplete="off" placeholder="acme">
-        </label>
-        <label class="field">
-          <span class="label">Project number</span>
-          <input id="board" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" placeholder="7">
-        </label>
-      </div>
+      <label class="field">
+        <span class="label">Project link</span>
+        <input id="project-link" type="text" spellcheck="false" autocomplete="off" placeholder="https://github.com/orgs/acme/projects/7">
+      </label>
+      <p class="result" id="project-result" role="status"></p>
       <details class="advanced">
         <summary>Advanced</summary>
         <div class="field">
@@ -81,13 +89,14 @@
     </section>
 
     <section class="panel feature" id="badges-panel">
-      <div class="panel-head">
-        <span class="step">03</span>
-        <div class="head-row">
+      <div class="panel-head feature-head">
+        <label class="switch" title="Show badges"><input type="checkbox" id="badges-on" role="switch" aria-label="Show badges"><span></span></label>
+        <div class="head-text">
+          <span class="step">03</span>
           <h2>Who's on it</h2>
-          <label class="switch" title="Show badges"><input type="checkbox" id="badges-on" role="switch" aria-label="Show badges"><span></span></label>
+          <p>Shows who is working on each card. My cards follows the same choice.</p>
         </div>
-        <p>Shows who is working on each card. My cards follows the same choice.</p>
+        <figure class="sketch" id="sketch-badges" aria-hidden="true"></figure>
       </div>
       <div class="feature-body" data-needs="badgesOn cardsOn">
         <div class="field">
@@ -107,6 +116,7 @@
           <div class="tags" id="status-tags" role="list" aria-labelledby="statuses-label">
             <input id="status-input" data-options="status" type="text" spellcheck="false" autocomplete="off" placeholder="Add a status" aria-labelledby="statuses-label">
           </div>
+          <p class="result err" id="status-note" role="status"></p>
           <p class="help"><span id="trigger-line"></span> The first status sets the number on the toolbar icon.</p>
         </div>
         </div>
@@ -148,24 +158,26 @@
     </section>
 
     <section class="panel feature" id="cards-panel">
-      <div class="panel-head">
-        <span class="step">04</span>
-        <div class="head-row">
+      <div class="panel-head feature-head">
+        <label class="switch" title="Show My cards"><input type="checkbox" id="cards-on" role="switch" aria-label="Show My cards"><span></span></label>
+        <div class="head-text">
+          <span class="step">04</span>
           <h2>My cards</h2>
-          <label class="switch" title="Show My cards"><input type="checkbox" id="cards-on" role="switch" aria-label="Show My cards"><span></span></label>
+          <p>Your cards in the toolbar, with a count on the icon. When off, the icon opens these settings.</p>
         </div>
-        <p>Your cards in the toolbar, with a count on the icon. When off, the icon opens these settings.</p>
+        <figure class="sketch" id="sketch-cards" aria-hidden="true"></figure>
       </div>
     </section>
 
     <section class="panel feature" id="colours-panel">
-      <div class="panel-head">
-        <span class="step">05</span>
-        <div class="head-row">
+      <div class="panel-head feature-head">
+        <label class="switch" title="Colour cards"><input type="checkbox" id="colours-on" role="switch" aria-label="Colour cards"><span></span></label>
+        <div class="head-text">
+          <span class="step">05</span>
           <h2>Card colours</h2>
-          <label class="switch" title="Colour cards"><input type="checkbox" id="colours-on" role="switch" aria-label="Colour cards"><span></span></label>
+          <p>Colour cards that match a rule. The first match sets the border.</p>
         </div>
-        <p>Colour cards that match a rule. The first match sets the border.</p>
+        <figure class="sketch" id="sketch-colours" aria-hidden="true"></figure>
       </div>
       <div class="feature-body" data-needs="coloursOn">
         <div class="rules-block">
@@ -196,13 +208,14 @@
     </section>
 
     <section class="panel feature" id="copy-panel">
-      <div class="panel-head">
-        <span class="step">06</span>
-        <div class="head-row">
+      <div class="panel-head feature-head">
+        <label class="switch" title="Show copy button"><input type="checkbox" id="copy-on" role="switch" aria-label="Show copy button"><span></span></label>
+        <div class="head-text">
+          <span class="step">06</span>
           <h2>Copy link</h2>
-          <label class="switch" title="Show copy button"><input type="checkbox" id="copy-on" role="switch" aria-label="Show copy button"><span></span></label>
+          <p>A button to copy each card's link.</p>
         </div>
-        <p>A button to copy each card's link.</p>
+        <figure class="sketch" id="sketch-copy" aria-hidden="true"></figure>
       </div>
     </section>
 
@@ -218,6 +231,7 @@
   </footer>
 
   <script src="../shared/defaults.js"></script>
+  <script src="helpers.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

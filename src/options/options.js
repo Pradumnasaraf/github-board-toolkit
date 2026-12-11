@@ -1,10 +1,10 @@
 // Settings page. Shows friendly controls and stores the values the background script reads.
 const api = typeof browser !== "undefined" && browser.runtime ? browser : chrome;
 
-/* global QGT_DEFAULTS, QGT_LEGACY_KEYS, qgtLegacyRules */
+/* global QGT_DEFAULTS, QGT_LEGACY_KEYS, qgtLegacyRules, parseProjectLink, projectLink, looksLikeToken, matchChoice */
 const DEFAULTS = QGT_DEFAULTS;
 const KEYS = [
-  "token", "field", "statuses", "project", "hiddenRepos", "basketExtra", "basketFilter", "names",
+  "token", "field", "statuses", "project", "projectUrl", "hiddenRepos", "basketExtra", "basketFilter", "names",
   "highlights", ...QGT_LEGACY_KEYS,
   "badgesOn", "cardsOn", "coloursOn", "copyOn", "track", "watch", "activityWeights", "activityRecent",
 ];
@@ -19,8 +19,7 @@ const SITE_ORIGINS = (() => {
 const $ = (id) => document.getElementById(id);
 const ui = {
   token: $("token"),
-  org: $("org"),
-  board: $("board"),
+  projectLink: $("project-link"),
   extraFilter: $("extra-filter"),
   field: $("field"),
   people: $("people"),
@@ -43,13 +42,20 @@ function say(node, text, ok) {
 
 // --- Tag input (statuses, hidden repositories) --------------------------------------------------
 
-function tagInput(box, input, { normalize = (v) => v } = {}) {
+// accept: turns a typed value into the one to keep, or null to leave it in the box (onReject says why).
+// isBad: marks a saved chip that no longer fits, without removing it.
+function tagInput(box, input, { normalize = (v) => v, accept = (v) => v, onReject = () => {}, isBad = () => "" } = {}) {
   let values = [];
   const render = () => {
     box.querySelectorAll(".tag").forEach((t) => t.remove());
     values.forEach((value, i) => {
       const tag = document.createElement("span");
       tag.className = "tag";
+      const bad = isBad(value);
+      if (bad) {
+        tag.classList.add("bad");
+        tag.title = bad;
+      }
       tag.setAttribute("role", "listitem");
       const text = document.createElement("span");
       text.textContent = value;
@@ -67,10 +73,14 @@ function tagInput(box, input, { normalize = (v) => v } = {}) {
     });
   };
   const add = (raw) => {
-    for (const v of splitList(raw).map(normalize).filter(Boolean)) {
-      if (!values.some((x) => x.toLowerCase() === v.toLowerCase())) values.push(v);
+    const rejected = [];
+    for (const typed of splitList(raw).map(normalize).filter(Boolean)) {
+      const v = accept(typed);
+      if (!v) rejected.push(typed);
+      else if (!values.some((x) => x.toLowerCase() === v.toLowerCase())) values.push(v);
     }
-    input.value = "";
+    input.value = rejected.join(", ");
+    onReject(rejected);
     render();
   };
   input.addEventListener("keydown", (e) => {
@@ -93,10 +103,18 @@ function tagInput(box, input, { normalize = (v) => v } = {}) {
       values = list.slice();
       render();
     },
+    refresh: render,
   };
 }
 
-const statusTags = tagInput($("status-tags"), $("status-input"));
+// Statuses: once the board is loaded, only the field's real values are taken, in the board's spelling.
+// Before that (or when the field has no list), anything typed is kept, as before.
+const statusChoices = () => (boardState === "ready" ? statusValuesOf(ui.field.value || DEFAULTS.field) : []);
+const statusTags = tagInput($("status-tags"), $("status-input"), {
+  accept: (v) => matchChoice(v, statusChoices()),
+  onReject: (bad) => say($("status-note"), bad.length ? `"${bad[0]}" is not a ${ui.field.value.trim() || DEFAULTS.field} value. Pick one from the list.` : "", false),
+  isBad: (v) => (statusChoices().length && !matchChoice(v, statusChoices()) ? `Not a ${ui.field.value.trim() || DEFAULTS.field} value on your board.` : ""),
+});
 // Repositories show as short names; a pasted "owner/repo" or repository URL is shortened too.
 const repoTags = tagInput($("repo-tags"), $("repo-input"), {
   normalize: (v) => v.replace(/^https?:\/\/github\.com\//, "").replace(/\/+$/, ""),
@@ -153,21 +171,49 @@ function fillWeights(stored) {
   }
 }
 
-// --- Board: organization + number; a pasted board link fills both --------------------------------
+// --- Project: one box for the project link ---------------------------------------------------------
+// A project link, a board view link, or "owner/number" all work. The line under the box says what was
+// understood, with a link to open it.
 
-function fromBoardLink(text) {
-  const m = String(text).match(/github\.com\/(?:orgs|users)\/([^/\s]+)\/projects\/(\d+)/) || String(text).match(/^\s*([A-Za-z0-9-]+)\/(\d+)\s*$/);
-  return m ? { org: m[1], board: m[2] } : null;
-}
+const project = () => parseProjectLink(ui.projectLink.value);
+const projectOwner = () => project()?.owner || "";
 
-for (const el of [ui.org, ui.board]) {
-  el.addEventListener("input", () => {
-    const parsed = fromBoardLink(el.value);
-    if (!parsed) return;
-    ui.org.value = parsed.org;
-    ui.board.value = parsed.board;
-  });
+function showProject() {
+  const node = $("project-result");
+  const text = ui.projectLink.value.trim();
+  const p = project();
+  node.replaceChildren();
+  node.classList.remove("ok", "err");
+  if (!text) return;
+  if (!p) return say(node, "Paste a link like github.com/orgs/acme/projects/7.", false);
+  node.classList.add("ok");
+  const open = document.createElement("a");
+  open.href = projectLink(`${p.owner}/${p.number}`, p.kind ? text : savedProjectUrl);
+  open.target = "_blank";
+  open.rel = "noopener";
+  open.textContent = "Open it";
+  node.append(`✓ ${p.owner}, project ${p.number} · `, open);
 }
+let savedProjectUrl = "";
+let guessedLink = ""; // the link shown for a saved project, when only "owner/number" was saved
+
+// Once the board is read, its own link replaces a guessed one (a user's project is not under /orgs/).
+function adoptProjectUrl() {
+  const p = project();
+  const real = parseProjectLink(board?.url);
+  if (!guessedLink || ui.projectLink.value !== guessedLink || !real || !p) return;
+  if (real.owner.toLowerCase() !== p.owner.toLowerCase() || real.number !== p.number) return;
+  savedProjectUrl = projectLink(`${p.owner}/${p.number}`, board.url);
+  ui.projectLink.value = guessedLink = savedProjectUrl;
+  showProject();
+}
+ui.projectLink.addEventListener("input", showProject);
+// A pasted link is tidied to the project's own link, so the box always shows the same thing.
+ui.projectLink.addEventListener("change", () => {
+  const p = project();
+  if (p?.kind) ui.projectLink.value = projectLink(`${p.owner}/${p.number}`, ui.projectLink.value);
+  showProject();
+});
 
 // Old installs stored one raw filter; split it into hidden repositories and the rest.
 function splitLegacyFilter(filter) {
@@ -230,7 +276,10 @@ function updateTriggerLine() {
   const list = statuses.length > 1 ? `${statuses.slice(0, -1).join(", ")} or ${statuses[statuses.length - 1]}` : statuses[0] || "a status";
   $("trigger-line").textContent = `A badge shows who set ${field} to ${list}.`;
 }
-ui.field.addEventListener("input", updateTriggerLine);
+ui.field.addEventListener("input", () => {
+  updateTriggerLine();
+  statusTags.refresh();
+});
 new MutationObserver(updateTriggerLine).observe($("status-tags"), { childList: true });
 
 function addPersonRow(person = {}) {
@@ -437,15 +486,20 @@ $("add-rule").addEventListener("click", () => addRuleRow().querySelector(".r-tar
 let board = null; // { labels, fields: { name: [values] }, fieldTypes, boardStatus, repos, logins, people }
 let boardState = "idle"; // idle | loading | ready | empty | error
 let boardError = "";
+let boardGen = 0; // bumped when the token or project changes, so an older answer is dropped
 
 function loadBoard() {
   if (boardState === "loading" || boardState === "ready") return;
   boardState = "loading";
+  const gen = boardGen;
   api.runtime.sendMessage({ type: "suggestions" }).catch(() => null).then((res) => {
+    if (gen !== boardGen) return;
     board = res || null;
     boardError = res?.error || "";
     boardState = res?.error ? "error" : res && (res.labels?.length || Object.keys(res.fields || {}).length || res.boardStatus) ? "ready" : "empty";
     ui.rules.querySelectorAll(".rule").forEach((row) => row.refreshRule?.());
+    statusTags.refresh();
+    adoptProjectUrl();
     if (openBox) render();
   });
 }
@@ -466,7 +520,7 @@ const OPTIONS = {
   field: () => [...new Set([...(board.boardStatus ? [board.boardStatus.name] : []), ...Object.keys(board.fields).sort()])],
   status: () => statusValuesOf(ui.field.value || DEFAULTS.field),
   label: () => board.labels,
-  repo: () => board.repos.map((r) => shortRepo(r, ui.org.value.trim())),
+  repo: () => board.repos.map((r) => shortRepo(r, projectOwner())),
   login: () => board.logins,
   // A rule's first box: labels or any field. Its value box then lists only what that choice holds.
   target: () => ["Label", ...Object.keys(board.fields).sort()],
@@ -607,16 +661,133 @@ document.addEventListener("keydown", (e) => {
 }, true);
 window.addEventListener("resize", () => openBox && place());
 api.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && (changes.token || changes.project)) boardState = "idle";
+  if (area !== "local" || !(changes.token || changes.project)) return;
+  boardGen++;
+  boardState = "idle";
+  // A new token: read the board for it now, once.
+  if (changes.token && ui.token.value.trim()) loadBoard();
 });
+
+// --- Sketches: a small drawing of a board card beside each feature -----------------------------------
+// Each one shows where the feature appears, follows the settings as they change, and fades when the
+// feature is off. Built from plain elements in the theme colours, so light and dark mode just work.
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+// The board's own copy icon (same paths as COPY_PATHS in src/content/board-badges.js).
+const COPY_PATHS = ["M5.5 5.5V3.25c0-.97.78-1.75 1.75-1.75h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75H10.5", "M3.25 5.5h5.5c.97 0 1.75.78 1.75 1.75v5.5c0 .97-.78 1.75-1.75 1.75h-5.5c-.97 0-1.75-.78-1.75-1.75v-5.5c0-.97.78-1.75 1.75-1.75Z"];
+function copyIcon() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "sk-copy");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  for (const d of COPY_PATHS) {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  return svg;
+}
+
+function sketchCard({ line = [], border = "", copy = false } = {}) {
+  const card = el("div", "sk-card");
+  if (border) {
+    card.classList.add("sk-border");
+    card.style.setProperty("--sk-border", border);
+  }
+  const top = el("div", "sk-top");
+  top.append(el("span", "sk-ref", "web #12"));
+  if (copy) top.append(copyIcon());
+  top.append(el("span", "sk-avatar"));
+  card.append(top);
+  if (line.length) {
+    const l = el("div", "sk-line");
+    l.append(...line);
+    card.append(l);
+  }
+  card.append(el("div", "sk-title"), el("div", "sk-title short"));
+  return card;
+}
+
+// The person shown: the first one under Names and colours, else whoever is connected.
+function firstPerson() {
+  const row = ui.people.querySelector(".person");
+  const login = row?.querySelector(".p-login").value.trim();
+  if (login) return { name: row.querySelector(".p-name").value.trim() || login, color: row.querySelector(".p-color").value };
+  if (connected?.login) return { name: (connected.name || connected.login).split(" ")[0], color: autoColor(connected.login) };
+  return { name: "Sam", color: AUTO_COLORS[0] };
+}
+
+function personBadge() {
+  if (track() === "activity") {
+    const stack = el("span", "sk-badge sk-stack");
+    for (const c of AUTO_COLORS.slice(0, 3)) {
+      const dot = el("span", "sk-dot");
+      dot.style.setProperty("--sk-dot", c);
+      stack.append(dot);
+    }
+    return stack;
+  }
+  const p = firstPerson();
+  const b = el("span", "sk-badge sk-person");
+  b.style.setProperty("--sk-person", p.color);
+  const dot = el("span", "sk-dot");
+  dot.style.setProperty("--sk-dot", "rgba(255,255,255,.85)");
+  b.append(dot, el("span", "", p.name));
+  return b;
+}
+
+// The first card colour rule, or an example while there is none.
+function firstRule() {
+  const row = ui.rules.querySelector(".rule");
+  if (!row) return { text: "Bug", color: "#dc2626" };
+  return { text: row.querySelector(".chip-preview").textContent || "Tag", color: row.querySelector(".r-color").value };
+}
+
+function updateSketches() {
+  const sketches = {
+    badges: () => [sketchCard({ line: [personBadge()] })],
+    colours: () => {
+      const r = firstRule();
+      const t = el("span", "sk-tag", r.text);
+      t.style.setProperty("--sk-tag", r.color);
+      return [sketchCard({ line: [t], border: r.color })];
+    },
+    copy: () => [sketchCard({ copy: true })],
+    cards: () => {
+      const icon = el("div", "sk-toolbar");
+      icon.append(el("span", "sk-icon"), el("span", "sk-count", "3"));
+      const pop = el("div", "sk-popup");
+      for (const w of ["", " short", " shorter"]) {
+        const row = el("div", "sk-row");
+        row.append(el("span", "sk-avatar"), el("span", `sk-title${w}`));
+        pop.append(row);
+      }
+      return [icon, pop];
+    },
+  };
+  const switches = { badges: "badgesOn", colours: "coloursOn", copy: "copyOn", cards: "cardsOn" };
+  for (const [key, make] of Object.entries(sketches)) {
+    const fig = $(`sketch-${key}`);
+    fig.replaceChildren(...make());
+    fig.classList.toggle("off", !ui[switches[key]].checked);
+  }
+}
+// Any edit on the page can change a sketch; redrawing four small drawings is cheap.
+for (const type of ["input", "change", "click"]) document.addEventListener(type, () => requestAnimationFrame(updateSketches));
 
 // --- Load, save, reset ----------------------------------------------------------------------------
 
 function fill(s) {
   ui.token.value = s.token || "";
-  const [org = "", number = ""] = String(s.project || DEFAULTS.project).split("/");
-  ui.org.value = org;
-  ui.board.value = number;
+  const [org = ""] = String(s.project || DEFAULTS.project).split("/");
+  savedProjectUrl = s.projectUrl || "";
+  ui.projectLink.value = guessedLink = projectLink(s.project || DEFAULTS.project, savedProjectUrl);
+  showProject();
 
   let repos = splitList(s.hiddenRepos ?? DEFAULTS.hiddenRepos);
   let extra = s.basketExtra ?? DEFAULTS.basketExtra;
@@ -642,15 +813,19 @@ function fill(s) {
   updateTriggerLine();
   for (const k of SWITCHES) ui[k].checked = s[k] ?? DEFAULTS[k];
   syncFeatures();
+  updateSketches();
 }
 
 $("save").addEventListener("click", async () => {
   // Only what a switched-on feature uses is checked; a locked box can be left as it is.
-  const org = ui.org.value.trim();
-  const number = ui.board.value.trim();
+  const p = project();
+  const org = p?.owner || "";
+  const number = p ? String(p.number) : "";
   const needsBoard = isOn("badgesOn", "cardsOn", "coloursOn");
-  if (needsBoard && !/^[A-Za-z0-9-]+$/.test(org)) return say(ui.saveResult, "Add the organization.", false);
-  if (needsBoard && !/^\d+$/.test(number)) return say(ui.saveResult, "Add the project number: the number after /projects/ in the project link.", false);
+  if (needsBoard && !p) {
+    ui.projectLink.focus();
+    return say(ui.saveResult, ui.projectLink.value.trim() ? "That is not a project link. Copy it from the address bar of your project." : "Paste your project link.", false);
+  }
   // Statuses are needed only by the features that use them: badges and My cards.
   const statuses = statusTags.get();
   const watch = watchTags.get();
@@ -680,6 +855,7 @@ $("save").addEventListener("click", async () => {
   await api.storage.local.set({
     token: ui.token.value.trim(),
     project: org && number ? `${org}/${number}` : "",
+    projectUrl: p?.kind && ui.projectLink.value !== guessedLink ? projectLink(`${org}/${number}`, ui.projectLink.value) : savedProjectUrl,
     hiddenRepos: repoTags.get().map((r) => fullRepo(r, org)).join(", "),
     basketExtra: ui.extraFilter.value.trim(),
     statuses: statuses.join(", "),
@@ -694,6 +870,8 @@ $("save").addEventListener("click", async () => {
   });
   await api.storage.local.remove(["basketFilter", ...QGT_LEGACY_KEYS]);
   say(ui.saveResult, ui.token.value.trim() ? "Saved. Reload the board." : "Saved. Connect GitHub next.", Boolean(ui.token.value.trim()));
+  // A token typed and saved without Connect: find out who it belongs to, for the connected card.
+  if (ui.token.value.trim() && !$("token-form").hidden) connect({ quiet: true });
 });
 
 $("reset").addEventListener("click", () => {
@@ -710,22 +888,62 @@ $("reveal").addEventListener("click", (e) => {
   e.currentTarget.setAttribute("aria-pressed", String(show));
 });
 
-$("test").addEventListener("click", async (e) => {
-  const btn = e.currentTarget;
+// Connected: a card with the GitHub picture and name instead of the token box. Who is connected is
+// kept with the settings, so opening this page asks GitHub nothing. The token is checked again only
+// when it changes, or when the board was told GitHub rejected it.
+let connected = null; // { login, name } of the connected person, for the sketches
+function showAccount(account, rejected = false) {
+  const on = Boolean(account?.login && ui.token.value.trim());
+  connected = on ? account : null;
+  updateSketches();
+  $("account").hidden = !on;
+  $("token-form").hidden = on && !rejected;
+  $("account").classList.toggle("rejected", on && rejected);
+  if (!on) return;
+  $("account-avatar").src = `https://github.com/${encodeURIComponent(account.login)}.png?size=80`;
+  $("account-name").textContent = account.name || account.login;
+  $("account-login").textContent = rejected ? `@${account.login} · GitHub rejected this token. Paste a new one.` : `@${account.login} · Connected`;
+}
+
+async function connect({ quiet = false } = {}) {
+  const btn = $("test");
   btn.disabled = true;
-  say(ui.tokenResult, "Checking…", true);
+  if (!quiet) say(ui.tokenResult, "Checking…", true);
   try {
-    const res = await api.runtime.sendMessage({ type: "testToken", token: ui.token.value });
+    const res = await api.runtime.sendMessage({ type: "testToken", token: ui.token.value }).catch(() => ({ error: "The extension did not answer. Try again." }));
     if (res?.login) {
       // A working token is saved right away, so a forgotten Save cannot leave the extension disconnected.
-      await api.storage.local.set({ token: ui.token.value.trim() });
-      say(ui.tokenResult, `Connected as @${res.login}.`, true);
-    } else {
+      const account = { login: res.login, name: res.name || "" };
+      await api.storage.local.set({ ...(quiet ? {} : { token: ui.token.value.trim() }), account });
+      showAccount(account);
+      say(ui.tokenResult, res.missing ? `This token cannot read projects. Add the ${res.missing} scope to it.` : "", false);
+    } else if (!quiet) {
       say(ui.tokenResult, res?.error || "That token did not work.", false);
+    } else if (res?.rejected) {
+      // The saved token does not work: whoever was connected before is no longer.
+      await api.storage.local.remove("account");
+      showAccount(null);
     }
   } finally {
     btn.disabled = false;
   }
+}
+
+$("test").addEventListener("click", () => connect());
+// Pasting something that is clearly a token connects straight away; one check, only on paste.
+ui.token.addEventListener("paste", () => setTimeout(() => { if (looksLikeToken(ui.token.value)) connect(); }, 0));
+// The saved token stays until a new one works, so leaving the box as it is changes nothing.
+$("change-token").addEventListener("click", () => {
+  $("token-form").hidden = false;
+  ui.token.focus();
+  ui.token.select();
+});
+$("disconnect").addEventListener("click", async () => {
+  ui.token.value = "";
+  await api.storage.local.set({ token: "" });
+  await api.storage.local.remove("account");
+  showAccount(null);
+  say(ui.tokenResult, "Disconnected. The token is removed from this browser.", true);
 });
 
 // --- Site access (Firefox grants host access separately from install) -----------------------------
@@ -743,8 +961,13 @@ $("grant").addEventListener("click", async () => {
 // --- Start ----------------------------------------------------------------------------------------
 
 $("version").textContent = `v${api.runtime.getManifest().version}`;
-api.storage.local.get(KEYS).then((s) => {
+api.storage.local.get([...KEYS, "account"]).then(async (s) => {
   fill(s);
-  if (s.token) loadBoard(); // start early so the dropdowns are ready by the first click
+  if (!s.token) return;
+  loadBoard(); // start early so the dropdowns are ready by the first click
+  const { tokenRejected } = (await api.storage.session?.get("tokenRejected").catch(() => ({}))) || {};
+  // Connected before this page knew who: asked once, then kept.
+  if (s.account?.login) showAccount(s.account, tokenRejected === s.token.trim().slice(-6));
+  else connect({ quiet: true });
 });
 checkSiteAccess();

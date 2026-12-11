@@ -15,6 +15,11 @@ const SUGGEST_TTL_MS = 10 * 60 * 1000;
 const MAX_ITEMS = 500;
 const ALARM = "refresh-basket";
 const ALARM_MINUTES = 5;
+// A GitHub call that takes longer than this is stopped and tried once more, so a board never waits forever.
+const CALL_TIMEOUT_MS = 30 * 1000;
+const RETRY_DELAY_MS = 1000;
+// Cards that changed on screen are asked again at once, at most this many per board scan (one batch).
+const MAX_FRESH = 10;
 
 // Defaults live in src/shared/defaults.js. Firefox loads it through the manifest's scripts list.
 if (typeof importScripts === "function") importScripts("../shared/defaults.js");
@@ -112,16 +117,55 @@ async function getSettings() {
   };
 }
 
+// One POST with a time limit that covers the whole answer. Network errors, time-outs, unreadable
+// answers and GitHub's own short outages (502, 503, 504) are tried once more after a second.
+async function post(token, query, variables) {
+  for (let attempt = 0; ; attempt++) {
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl && setTimeout(() => ctrl.abort(), CALL_TIMEOUT_MS);
+    try {
+      const res = await fetch(GRAPHQL_URL, {
+        method: "POST",
+        headers: { Authorization: `bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ query, variables }),
+        ...(ctrl ? { signal: ctrl.signal } : {}),
+      });
+      if ([502, 503, 504].includes(res.status)) throw Object.assign(new Error(`GitHub API responded with HTTP ${res.status}.`), { retry: true });
+      let json = null;
+      if (res.ok) {
+        try {
+          json = await res.json();
+        } catch (e) {
+          if (e.name === "AbortError") throw e;
+          throw Object.assign(new Error("GitHub sent an answer that could not be read.", { cause: e }), { retry: true });
+        }
+      }
+      return { status: res.status, ok: res.ok, headers: res.headers, json };
+    } catch (e) {
+      if (attempt === 0 && (e.retry || e.name === "AbortError" || e.name === "TypeError")) {
+        await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+        continue;
+      }
+      if (e.name === "AbortError") throw new Error("GitHub did not answer in time. Try again in a moment.", { cause: e });
+      if (e.name === "TypeError") throw new Error("Could not reach GitHub. Check your connection.", { cause: e });
+      throw e;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+}
+
 async function graphql(token, query, variables = {}) {
-  const res = await fetch(GRAPHQL_URL, {
-    method: "POST",
-    headers: { Authorization: `bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ query, variables }),
-  });
-  if (res.status === 401) throw new Error("GitHub rejected the token (401). Replace it in the extension settings.");
+  const res = await post(token, query, variables);
+  if (res.status === 401) {
+    // The settings page shows it on the connected card while this token is the one saved. Only the
+    // token's last characters are kept, to tell it apart from a newer one.
+    api.storage.session?.set({ tokenRejected: token.slice(-6) });
+    throw new Error("GitHub rejected the token (401). Replace it in the extension settings.");
+  }
   if (res.status === 403 || res.status === 429) throw new Error("GitHub rate limit reached. Try again in a few minutes.");
   if (!res.ok) throw new Error(`GitHub API responded with HTTP ${res.status}.`);
-  const json = await res.json();
+  const json = res.json || {};
   if (json.errors && !json.data) throw new Error(json.errors.map((e) => e.message).join("; "));
   return json.data || {};
 }
@@ -378,7 +422,8 @@ const cacheKey = (k, settings) => (settings.columns ? `${k}|${colsKey(settings)}
 
 // gen: the settings generation when the caller read the settings, so an answer that started before a
 // settings change is never cached. ttl: how old a cached answer may be.
-async function lookupCards(keys, settings, { gen = generation, ttl = CARD_TTL_MS } = {}) {
+// fresh: keys asked again whatever the cache holds, because the card just changed on screen.
+async function lookupCards(keys, settings, { gen = generation, ttl = CARD_TTL_MS, fresh = [] } = {}) {
   await loadCardCache();
   const now = Date.now();
   pruneCardCache(now);
@@ -387,11 +432,11 @@ async function lookupCards(keys, settings, { gen = generation, ttl = CARD_TTL_MS
   for (const k of new Set(keys)) {
     if (!isKey(k)) continue;
     const c = cardCache.get(cacheKey(k, settings));
-    if (c && now - c.ts < ttl) result[k] = c;
+    if (c && now - c.ts < ttl && !fresh.includes(k)) result[k] = c;
     else missing.push(k);
   }
-  const fresh = await fetchChanges(missing, settings);
-  for (const [k, v] of Object.entries(fresh)) {
+  const answers = await fetchChanges(missing, settings);
+  for (const [k, v] of Object.entries(answers)) {
     const entry = { ts: now, ...v };
     if (gen === generation) cardCache.set(cacheKey(k, settings), entry);
     result[k] = entry;
@@ -481,7 +526,7 @@ function boardView(settings) {
   return { statuses: settings.statuses, names: settings.names, features: settings.features, track: settings.track, ...(settings.track === "activity" ? { weights: settings.weights, recent: settings.recent } : {}) };
 }
 
-async function lookup(keys, view) {
+async function lookup(keys, view, fresh = []) {
   const gen = generation;
   let settings = await getSettings();
   if (!settings.token) return { error: "no-token" };
@@ -491,7 +536,7 @@ async function lookup(keys, view) {
   if (!settings.features.badges && !settings.rules.length) return { result: {}, ...boardView(settings) };
   try {
     if (settings.watch.length) settings = await withColumns(settings, view);
-    return { result: await lookupCards(keys, settings, { gen }), ...boardView(settings) };
+    return { result: await lookupCards(keys, settings, { gen, fresh }), ...boardView(settings) };
   } catch (e) {
     return { error: String(e.message || e), result: {}, ...boardView(settings) };
   }
@@ -668,7 +713,7 @@ async function readSuggestions() {
   const empty = { labels: [], fields: {}, repos: [], logins: [], people: [] };
   if (!settings.token || !settings.owner || !Number.isInteger(settings.number)) return empty;
   try {
-    const { items } = await projectItems(settings, "", SUGGEST_QUERY);
+    const { items, url } = await projectItems(settings, "", SUGGEST_QUERY);
     const labels = new Map();
     const fields = new Map(); // lower-case name -> { name, type: "select" | "text", values: Map }
     const repos = new Set();
@@ -691,7 +736,7 @@ async function readSuggestions() {
     }
     const sorted = (list) => [...list].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     const people = [...logins.values()].sort((a, b) => a.login.localeCompare(b.login));
-    const out = { labels: sorted(labels.values()), fields: {}, fieldTypes: {}, repos: sorted(repos), logins: people.map((p) => p.login), people };
+    const out = { labels: sorted(labels.values()), fields: {}, fieldTypes: {}, repos: sorted(repos), logins: people.map((p) => p.login), people, url };
     for (const f of fields.values()) {
       out.fields[f.name] = sorted(f.values.values());
       out.fieldTypes[f.name] = f.type;
@@ -708,10 +753,18 @@ async function readSuggestions() {
 
 // --- Wiring ----------------------------------------------------------------------------------
 
+// Connecting: who the token belongs to, and for classic tokens (which list their scopes) whether it
+// can read projects. Fine-grained tokens list none, so nothing is said about them.
 async function testToken(token) {
   try {
-    const data = await graphql(String(token || "").trim(), "query { viewer { login } }");
-    return { login: data.viewer.login };
+    const res = await post(String(token || "").trim(), "query { viewer { login name } }", {});
+    if (res.status === 401) return { rejected: true, error: "GitHub rejected this token. Check that you copied all of it." };
+    if (!res.ok) return { error: `GitHub API responded with HTTP ${res.status}.` };
+    const viewer = res.json?.data?.viewer;
+    if (!viewer?.login) return { error: res.json?.errors?.map((e) => e.message).join("; ") || "That token did not work." };
+    const scopes = String(res.headers?.get?.("x-oauth-scopes") || "").split(",").map((x) => x.trim()).filter(Boolean);
+    api.storage.session?.remove("tokenRejected");
+    return { login: viewer.login, name: viewer.name || "", missing: scopes.length && !scopes.some((x) => x === "read:project" || x === "project") ? "read:project" : "" };
   } catch (e) {
     return { error: String(e.message || e) };
   }
@@ -720,7 +773,11 @@ async function testToken(token) {
 api.runtime.onMessage.addListener((msg, sender, reply) => {
   // Only accept messages from this extension's own pages and content scripts.
   if (sender.id !== api.runtime.id) return false;
-  if (msg?.type === "lookup") lookup(Array.isArray(msg.keys) ? msg.keys.slice(0, 1000) : [], msg.view).then(reply);
+  if (msg?.type === "lookup") {
+    const keys = Array.isArray(msg.keys) ? msg.keys.slice(0, 1000) : [];
+    const fresh = Array.isArray(msg.fresh) ? msg.fresh.filter((k) => keys.includes(k)).slice(0, MAX_FRESH) : [];
+    lookup(keys, msg.view, fresh).then(reply);
+  }
   else if (msg?.type === "lookupCached") lookupCached(Array.isArray(msg.keys) ? msg.keys.slice(0, 1000) : [], msg.view).then(reply);
   else if (msg?.type === "basket") basket(msg.force === true).then(reply);
   else if (msg?.type === "basketSnapshot") (api.storage.session ? api.storage.session.get("basketSnapshot") : Promise.resolve({})).then((s) => reply(s.basketSnapshot || null));
@@ -759,8 +816,10 @@ applyCardsSwitch();
 api.alarms.onAlarm.addListener((a) => { if (a.name === ALARM) basket(true); });
 // One Save writes and removes several keys; the refresh waits a moment so it runs once.
 let refreshTimer = null;
+// Keys that are not settings: who is connected. Writing them must not throw the caches away.
+const STATE_KEYS = ["account"];
 api.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local") return;
+  if (area !== "local" || Object.keys(changes).every((k) => STATE_KEYS.includes(k))) return;
   generation++;
   cardCache.clear();
   cardCacheLoaded = true; // the saved copy is out of date too

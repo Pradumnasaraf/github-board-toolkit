@@ -36,6 +36,9 @@
   --red: #d1242f;
   --red-soft: rgba(209, 36, 47, 0.1);
   --green: #1a7f37;
+  /* The icon's blue to violet: switches, step numbers, links and the drawings. */
+  --brand: #4f46e5;
+  --brand-text: #4f46e5;
   --shadow-1: 0 1px 2px rgba(23, 18, 31, 0.06);
   --shadow-2: 0 6px 20px -6px rgba(0, 0, 0, 0.18);
   --radius: 12px;
@@ -63,6 +66,8 @@
     --red: #ff6b6b;
     --red-soft: rgba(255, 107, 107, 0.14);
     --green: #3fb950;
+    --brand: #4f46e5;
+    --brand-text: #a5a8ff;
     --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow-2: 0 8px 24px -8px rgba(0, 0, 0, 0.6);
   }

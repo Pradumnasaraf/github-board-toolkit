@@ -86,13 +86,17 @@ export function loadServiceWorker({ storage, session, fetch, extensionId } = {})
   return { context, browser, send };
 }
 
-// The content script only needs a few DOM globals to load; scanning finds no cards.
-export function loadBoardScript() {
+// The content script only needs a few DOM globals to load. `cards` are what a scan finds; `sendMessage`
+// stands in for the background script. Elements the script adds by id (the notice) land in `added`.
+export function loadBoardScript({ cards = [], sendMessage } = {}) {
   const browser = fakeBrowser();
+  if (sendMessage) browser.api.runtime.sendMessage = sendMessage;
+  const added = {};
   const fakeDocument = {
-    querySelectorAll: () => [],
-    getElementById: () => null,
-    body: {},
+    querySelectorAll: (sel) => (sel.includes("data-board-card-id") ? cards : []),
+    getElementById: (id) => added[id] || null,
+    createElement: () => ({ addEventListener: () => {}, remove() { delete added[this.id]; } }),
+    body: { appendChild: (n) => { added[n.id] = n; } },
     hidden: false,
     addEventListener: () => {},
     documentElement: { style: { setProperty: () => {} } },
@@ -101,7 +105,7 @@ export function loadBoardScript() {
     chrome: browser.api,
     document: fakeDocument,
     window: { addEventListener: () => {}, innerWidth: 1280, innerHeight: 800 },
-    location: { pathname: "/orgs/acme-labs/projects/7/views/3" },
+    location: { pathname: "/orgs/acme-labs/projects/7/views/3", search: "" },
     MutationObserver: class { observe() {} },
     setInterval: () => 0,
     setTimeout: () => 0,
@@ -109,7 +113,23 @@ export function loadBoardScript() {
     console,
   });
   vm.runInContext(read("src/content/board-badges.js"), context, { filename: "board-badges.js" });
-  return { context };
+  return { context, browser, added };
+}
+
+// A board card as the content script sees it: an issue link and some text, nothing drawn yet.
+export function fakeCard(key = "acme/web#1") {
+  const [repo, number] = key.split("#");
+  const link = { href: `https://github.com/${repo}/issues/${number}` };
+  return {
+    dataset: {},
+    childNodes: [{ nodeType: 3, nodeValue: `${repo.split("/")[1]} #${number} Fix` }],
+    querySelectorAll: (sel) => (sel === "a[href]" ? [link] : []),
+    querySelector: () => null,
+    matches: () => false,
+    closest: () => null,
+    classList: { toggle: () => {} },
+    style: { setProperty: () => {}, removeProperty: () => {} },
+  };
 }
 
 // Helpers to build GitHub-shaped issue data.

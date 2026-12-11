@@ -7,8 +7,10 @@ GitHub Board Toolkit runs in your browser and talks only to GitHub.
 | Data | Where | Why |
 |---|---|---|
 | Your GitHub token | `chrome.storage.local`, this browser only | To call the GitHub API. |
-| Settings (project, statuses, people to watch, points, hidden repositories, names and colours, card colours and rules) | `chrome.storage.local` | To know what to show. |
+| Your GitHub login and name, after you connect | `chrome.storage.local` | To show who is connected without asking GitHub again. |
+| Settings (project and its link, statuses, people to watch, points, hidden repositories, names and colours, card colours and rules) | `chrome.storage.local` | To know what to show. |
 | Last My cards result | `chrome.storage.session`, cleared when the browser closes | So the popup opens instantly. |
+| Whether GitHub rejected the token | `chrome.storage.session` | To show it in the settings. |
 | Who set each card or worked on it (with their points), and its tags, per issue | Memory and `chrome.storage.session`, up to 30 minutes, cleared when the browser closes or the settings change | So a board reload draws at once, and GitHub is not asked twice within 2 minutes (10 minutes for My cards with *Who worked on it*). |
 | The board's labels, fields, repositories and assignees | Memory, about 10 minutes | To fill the dropdowns in the settings. |
 | Which field makes the columns of a board view | Memory, 10 minutes; the last one also in `chrome.storage.session` | *Who worked on it* counts moves between those columns, and My cards uses the last view you opened. |
@@ -16,7 +18,7 @@ GitHub Board Toolkit runs in your browser and talks only to GitHub.
 ## What it sends
 
 - To `https://api.github.com/graphql`, with your token: the repository and number of the issues on the board you are viewing, the board you configured, and with *Who worked on it* the board view you are on (to know its columns). With My cards on, the background also asks every 5 minutes for the configured board's cards in your statuses, or with *Who worked on it* for all its open cards, even with no board tab open. Nothing else, and to nowhere else.
-- Avatars load from `https://github.com/<login>.png`, the same images GitHub shows.
+- Avatars load from `https://github.com/<login>.png`, the same images GitHub shows, on the board and in the settings.
 
 No analytics, telemetry, cookies or third-party services. Fonts ship inside the extension.
 

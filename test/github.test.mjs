@@ -403,7 +403,7 @@ describe("Who worked on it: columns and retries", () => {
       const { query } = JSON.parse(init.body);
       if (query.includes("verticalGroupByFields")) {
         viewCalls += 1;
-        return { ok: false, status: 502, json: async () => ({}) };
+        return { ok: false, status: 500, json: async () => ({}) };
       }
       return { ok: true, status: 200, json: async () => ({ data: { i0: { issue: { ...issue(), activity: { totalCount: 0, nodes: [] } } } } }) };
     };

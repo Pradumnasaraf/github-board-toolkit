@@ -7,6 +7,7 @@ let waitingSince = 0;
 let drawn = false;
 let scanning = false;
 let rescan = false;
+let failures = 0;
 
 function notice(text) {
   let n = document.getElementById("qgt-notice");
@@ -408,6 +409,46 @@ function currentView() {
   return m ? { owner: m[1], number: Number(m[2]), view: Number(m[3]) } : null;
 }
 
+// A card that moved to another column, or whose text changed while it stayed on screen, was moved or
+// edited: it is asked again at once instead of waiting for the two-minute cache. GitHub also redraws
+// cards on its own (scrolling, loading), so a redrawn card only counts when its column changed, and
+// a card counts only once it had settled for a moment.
+const seen = new Map(); // key -> { el, column, text, since }
+let seenPage = "";
+const SETTLE_MS = 3000;
+const RECHECK_MS = 5000; // GitHub can take a few seconds to record a change: ask once more after this
+let recheck = new Set();
+
+// The card's own text, without anything the extension drew into it.
+function ownText(node) {
+  let text = "";
+  for (const c of node.childNodes || []) {
+    if (c.nodeType === 3) text += c.nodeValue;
+    else if (c.nodeType === 1 && !OURS.some((cls) => c.classList?.contains(cls))) text += ownText(c);
+  }
+  return text;
+}
+
+function changedCards(found, now = Date.now()) {
+  const page = location.pathname + location.search;
+  // A new page, or a board tab left open for a long time, starts over.
+  if (page !== seenPage || seen.size > 5000) {
+    seenPage = page;
+    seen.clear();
+  }
+  const changed = new Set();
+  for (const f of found) {
+    const column = f.card.closest?.("[data-board-column]")?.getAttribute("data-board-column") || "";
+    const text = ownText(f.card).replace(/\s+/g, " ").trim();
+    const last = seen.get(f.key);
+    const moved = Boolean(last && last.column && column && last.column !== column);
+    const edited = Boolean(last && last.el === f.card && last.text !== text);
+    if ((moved || edited) && now - last.since >= SETTLE_MS) changed.add(f.key);
+    if (!last || moved || edited || last.el !== f.card) seen.set(f.key, { el: f.card, column, text, since: moved || edited || !last ? now : last.since });
+  }
+  return changed;
+}
+
 async function scanOnce() {
   // A hidden tab asks GitHub for nothing, even when GitHub redraws the board in the background.
   if (document.hidden) return;
@@ -418,8 +459,18 @@ async function scanOnce() {
   });
   if (!found.length) return;
   const keys = [...new Set(found.map((f) => f.key))];
-  const draw = (resp) => {
-    for (const f of found) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {}, resp?.features || {}, { track: resp?.track, weights: resp?.weights, recent: resp?.recent }, f.key);
+  const changed = changedCards(found);
+  const fresh = [...new Set([...changed, ...recheck])].filter((k) => keys.includes(k)).slice(0, 10);
+  recheck = new Set();
+  if (changed.size) {
+    const again = [...changed];
+    setTimeout(() => {
+      again.forEach((k) => recheck.add(k));
+      schedule();
+    }, RECHECK_MS);
+  }
+  const draw = (resp, cards = found) => {
+    for (const f of cards) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {}, resp?.features || {}, { track: resp?.track, weights: resp?.weights, recent: resp?.recent }, f.key);
   };
   try {
     // The first time, draw what the extension already knows straight away, then the fresh answer.
@@ -428,12 +479,20 @@ async function scanOnce() {
       const cached = await api.runtime.sendMessage({ type: "lookupCached", keys, view: currentView() });
       if (Object.keys(cached?.result || {}).length) draw(cached);
     }
-    const resp = await api.runtime.sendMessage({ type: "lookup", keys, view: currentView() });
+    const resp = await api.runtime.sendMessage({ type: "lookup", keys, view: currentView(), ...(fresh.length ? { fresh } : {}) });
+    failures = 0;
     if (resp?.error === "no-token") return notice("no GitHub token yet. Click here to add one.");
     notice(resp?.error || null);
+    // A failed answer carries no cards: what is on screen stays until the next good answer. Cards not
+    // drawn yet still get their copy button.
+    if (resp?.error) return draw(resp, found.filter((f) => !f.card.dataset.qgtSig));
     draw(resp);
-  } catch {
-    notice("the extension was updated. Reload this page.");
+  } catch (e) {
+    // Only a reloaded or updated extension cuts the page off for good. Anything else (the background
+    // waking up, a dropped message) is tried again a few seconds later, up to three times.
+    if (!api.runtime?.id || /context invalidated/i.test(String(e?.message))) return notice("the extension was updated. Reload this page.");
+    if (++failures <= 3) setTimeout(schedule, 2000 * failures);
+    else notice("lost contact with the extension. Reload this page.");
   }
 }
 
