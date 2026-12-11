@@ -662,10 +662,12 @@ document.addEventListener("keydown", (e) => {
 window.addEventListener("resize", () => openBox && place());
 api.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !(changes.token || changes.project)) return;
+  const waiting = boardState === "loading" || Boolean(openBox);
   boardGen++;
   boardState = "idle";
-  // A new token: read the board for it now, once.
-  if (changes.token && ui.token.value.trim()) loadBoard();
+  // A new token, or a dropdown already waiting for the board: read it again now, once.
+  if (ui.token.value.trim() && (changes.token || waiting)) loadBoard();
+  if (openBox) render();
 });
 
 // --- Sketches: a small drawing of a board card beside each feature -----------------------------------
