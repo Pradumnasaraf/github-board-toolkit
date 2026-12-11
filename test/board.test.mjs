@@ -31,6 +31,13 @@ describe("settings preview colours", () => {
   });
 });
 
+describe("settings drawings", () => {
+  test("the copy icon in the Copy link drawing is the board's own icon", () => {
+    const list = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8").match(/const COPY_PATHS = (\[[^\]]+\])/)[1];
+    assert.equal(list("options/options.js"), list("content/board-badges.js"));
+  });
+});
+
 describe("Who worked on it on the board", () => {
   const { context } = loadBoardScript();
 
@@ -49,5 +56,45 @@ describe("Who worked on it on the board", () => {
 
   test("the board view comes from the page link", () => {
     assert.deepEqual(JSON.parse(JSON.stringify(context.currentView())), { owner: "acme-labs", number: 7, view: 3 });
+  });
+});
+
+describe("cards that change on screen", () => {
+  const text = (value) => ({ nodeType: 3, nodeValue: value });
+  const fakeCard = (value, column) => ({ childNodes: [text(value)], closest: () => (column ? { getAttribute: () => column } : null) });
+
+  test("a card moved to another column counts once it has settled", () => {
+    const { context } = loadBoardScript();
+    const t = 1_000_000;
+    assert.equal(context.changedCards([{ key: "a/b#1", card: fakeCard("b #1 Fix", "Todo") }], t).size, 0);
+    // Moved within the first seconds (still loading): does not count.
+    assert.equal(context.changedCards([{ key: "a/b#1", card: fakeCard("b #1 Fix", "Doing") }], t + 500).size, 0);
+    // Moved later: counts, once.
+    assert.deepEqual([...context.changedCards([{ key: "a/b#1", card: fakeCard("b #1 Fix", "Done") }], t + 10_000)], ["a/b#1"]);
+    assert.equal(context.changedCards([{ key: "a/b#1", card: fakeCard("b #1 Fix", "Done") }], t + 20_000).size, 0);
+  });
+
+  test("a card edited in place counts", () => {
+    const { context } = loadBoardScript();
+    const card = fakeCard("b #1 Fix", "Todo");
+    context.changedCards([{ key: "a/b#1", card }], 0);
+    card.childNodes = [text("b #1 Fix P0")];
+    assert.deepEqual([...context.changedCards([{ key: "a/b#1", card }], 10_000)], ["a/b#1"]);
+  });
+
+  test("a card GitHub redraws in the same column (scrolling, loading) does not count, even half drawn", () => {
+    const { context } = loadBoardScript();
+    context.changedCards([{ key: "a/b#1", card: fakeCard("b #1 Fix P0", "Todo") }], 0);
+    assert.equal(context.changedCards([{ key: "a/b#1", card: fakeCard("b #1", "Todo") }], 10_000).size, 0);
+    assert.equal(context.changedCards([{ key: "a/b#1", card: fakeCard("b #1 Fix P0", "Todo") }], 20_000).size, 0);
+  });
+
+  test("what the extension draws into a card does not count, even when the title has the same words", () => {
+    const { context } = loadBoardScript();
+    const card = fakeCard("b #1 Sam's login bug", "Todo");
+    context.changedCards([{ key: "a/b#1", card }], 0);
+    const badge = { nodeType: 1, classList: { contains: (c) => c === "qgt-line" }, childNodes: [text("Sam")] };
+    card.childNodes = [text("b #1 "), badge, text("Sam's login bug")];
+    assert.equal(context.changedCards([{ key: "a/b#1", card }], 10_000).size, 0);
   });
 });

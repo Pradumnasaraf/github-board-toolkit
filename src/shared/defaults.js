@@ -13,6 +13,8 @@ const QGT_DEFAULTS = Object.freeze({
   statuses: "In progress",
   // Set on first use in the settings: organization/project number, for example "acme/7".
   project: "",
+  // The project link as pasted, so "Open it" knows an organization project from a user's. Optional.
+  projectUrl: "",
   // Repositories My cards ignores, plus any extra filter in the board's own syntax.
   hiddenRepos: "",
   basketExtra: "",

@@ -87,11 +87,10 @@ code {
 .panel-head { margin-bottom: 16px; }
 .panel-head h2 { margin: 0; font-size: 15.5px; font-weight: 650; letter-spacing: -0.01em; }
 .panel-head p { margin: 4px 0 0; color: var(--text-2); font-size: 13px; }
-.head-row { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
 .step {
   display: block;
   margin-bottom: 4px;
-  color: var(--text-3);
+  color: var(--brand-text);
   font: 600 11px var(--font-mono);
   letter-spacing: 0.08em;
 }
@@ -157,7 +156,7 @@ input:focus, textarea:focus, select:focus, .tags:focus-within { border-color: va
   font-weight: 600;
   animation: pop 0.25s var(--ease) both;
 }
-#status-tags .tag:first-of-type { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+#status-tags .tag:first-of-type { background: var(--brand); border-color: var(--brand); color: #fff; }
 .tag button {
   display: grid;
   place-items: center;
@@ -223,8 +222,6 @@ input:focus, textarea:focus, select:focus, .tags:focus-within { border-color: va
 @keyframes pop { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
 .result:empty { display: none; }
 
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--gap); }
-@media (max-width: 560px) { .pair { grid-template-columns: 1fr; } }
 
 /* Colour swatch: a round button that opens the native colour picker. */
 .swatch { position: relative; flex: none; width: 28px; height: 28px; cursor: pointer; }
@@ -324,7 +321,7 @@ input:focus, textarea:focus, select:focus, .tags:focus-within { border-color: va
 /* Checkbox: the same focus ring and accent as every control. */
 .check { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 12.5px; font-weight: 600; cursor: pointer; user-select: none; }
 .check[hidden] { display: none; }
-.check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.check input { width: 16px; height: 16px; margin: 0; accent-color: var(--brand); cursor: pointer; }
 .check input:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
 /* A free-text field has only one way to match: show it as plain text, not as a greyed-out box. */
 .rule .r-op:disabled { opacity: 1; cursor: default; background-image: none; padding-right: var(--control-pad); color: var(--text-2); }
@@ -353,7 +350,7 @@ input:focus, textarea:focus, select:focus, .tags:focus-within { border-color: va
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
   transition: transform 0.2s var(--ease);
 }
-.switch input:checked + span { background: var(--green); }
+.switch input:checked + span { background: var(--brand); }
 .switch input:checked + span::after { transform: translateX(16px); }
 .switch input:focus-visible + span { box-shadow: var(--focus-ring); }
 .switch:hover span { filter: brightness(0.96); }
@@ -431,7 +428,7 @@ input:focus, textarea:focus, select:focus, .tags:focus-within { border-color: va
 .segmented label { position: relative; cursor: pointer; }
 .segmented input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
 .segmented span { display: block; padding: 5px 12px; border-radius: 7px; color: var(--text-2); font-size: 13px; font-weight: 600; transition: background 0.15s var(--ease), color 0.15s var(--ease); }
-.segmented input:checked + span { background: var(--accent); color: var(--on-accent); }
+.segmented input:checked + span { background: var(--brand); color: #fff; }
 .segmented input:focus-visible + span { box-shadow: var(--focus-ring); }
 @media (prefers-reduced-motion: reduce) { .segmented span { transition: none; } }
 @media (forced-colors: active) { .segmented input:checked + span { outline: 2px solid CanvasText; } }
@@ -445,7 +442,109 @@ input:focus, textarea:focus, select:focus, .tags:focus-within { border-color: va
 .points-head small { display: block; color: var(--text-3); font-size: 11px; font-weight: 500; }
 .points-row { padding: 8px 12px; border-top: 1px solid var(--border); font-size: 13px; }
 .points-row label { display: grid; place-items: center; cursor: pointer; }
-.points-row input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.points-row input { width: 16px; height: 16px; margin: 0; accent-color: var(--brand); cursor: pointer; }
 .points-row input:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 50%; }
 .check.recent { margin-top: 12px; }
 @media (max-width: 560px) { .points-head, .points-row { grid-template-columns: minmax(0, 1fr) repeat(3, 66px); } }
+
+/* Connected card ---------------------------------------------------------------------------- */
+.account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  animation: pop 0.25s var(--ease) both;
+}
+.account-avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--border); flex: none; }
+.account-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.account-text strong { font-size: 14px; font-weight: 650; }
+.account-text span { color: var(--green); font-size: 12.5px; font-weight: 550; overflow-wrap: anywhere; }
+.account.rejected { border-color: var(--red); }
+.account.rejected .account-avatar { opacity: 0.5; }
+.account.rejected .account-text span { color: var(--red); }
+.account-actions { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.account[hidden] { display: none; }
+.account + #token-form:not([hidden]) { margin-top: 4px; }
+#project-result a { color: var(--brand-text); text-decoration: underline; text-underline-offset: 2px; }
+
+/* A saved status that is not a value of the field on the board. */
+.tags .tag.bad,
+#status-tags .tag.bad:first-of-type { border-color: var(--red); background: var(--red-soft); color: var(--red); }
+
+/* Sketches: a tiny board card beside each feature ------------------------------------------- */
+/* Feature header: switch, then title and description, then the drawing on the right. */
+.feature-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 16px; align-items: start; }
+.feature-head .switch { margin-top: 18px; }
+.feature .panel-head:last-child { margin-bottom: 0; }
+.sketch {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg);
+  transition: opacity 0.2s var(--ease), filter 0.2s var(--ease);
+}
+@media (max-width: 640px) {
+  .feature-head { grid-template-columns: auto minmax(0, 1fr); }
+  .feature-head .sketch { grid-column: 2; margin-top: 12px; justify-self: start; }
+}
+.sketch.off { opacity: 0.35; filter: grayscale(1); }
+.sk-card, .sk-popup {
+  width: 160px;
+  max-width: 100%;
+  padding: 8px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface);
+}
+.sk-card.sk-border { box-shadow: 0 0 0 2px var(--sk-border); border-color: transparent; }
+.sk-top { display: flex; align-items: center; gap: 5px; }
+.sk-ref { color: var(--text-3); font: 600 10px var(--font-mono); }
+.sk-avatar { width: 12px; height: 12px; margin-left: auto; border-radius: 50%; background: var(--border-strong); flex: none; }
+.sk-row .sk-avatar { margin-left: 0; }
+.sk-copy { margin-left: 2px; width: 11px; height: 11px; border-radius: 2px; fill: none; stroke: var(--brand-text); stroke-width: 1.5; stroke-linejoin: round; }
+.sk-line { display: flex; gap: 4px; margin-top: 6px; }
+.sk-title { height: 6px; margin-top: 7px; border-radius: 3px; background: var(--border-strong); }
+.sk-title.short { width: 60%; margin-top: 5px; }
+.sk-title.shorter { width: 40%; }
+.sk-badge, .sk-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 16px;
+  padding: 0 6px 0 3px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 650;
+}
+.sk-person { background: var(--sk-person); color: #fff; }
+.sk-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sk-dot); }
+.sk-stack { padding: 0 2px; }
+.sk-stack .sk-dot { width: 13px; height: 13px; border: 1.5px solid var(--surface); }
+.sk-stack .sk-dot + .sk-dot { margin-left: -8px; }
+.sk-tag { padding: 0 7px; border: 1px solid var(--sk-tag); color: var(--sk-tag); background: color-mix(in srgb, var(--sk-tag) 12%, transparent); }
+.sk-toolbar { position: relative; width: 26px; height: 26px; flex: none; }
+.sk-icon { display: block; width: 22px; height: 22px; border-radius: 6px; background: var(--brand); }
+.sk-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  min-width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--red);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+}
+.sk-row { display: flex; align-items: center; gap: 6px; }
+.sk-row + .sk-row { margin-top: 6px; }
+.sk-row .sk-title { flex: 1; margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .sketch, .account { transition: none; animation: none; } }
