@@ -175,3 +175,30 @@ button.qgt-badge:focus-visible, button.qgt-group:focus-visible { outline: 2px so
 .qgt-copy:hover { background: var(--bgColor-neutral-muted, rgba(129, 139, 152, 0.15)); color: var(--fgColor-default, #1f2328); }
 .qgt-copy:focus-visible { outline: 2px solid var(--focus-outlineColor, #0969da); outline-offset: 1px; }
 .qgt-copy.qgt-copied { color: #1a7f37; }
+
+/* Others' cards: faded (full again on hover or focus) or hidden. "Show all" on the board brings them back. */
+html:not(.qgt-peek) .qgt-other-fade { opacity: 0.35; }
+html:not(.qgt-peek) .qgt-other-fade:hover, html:not(.qgt-peek) .qgt-other-fade:focus-within { opacity: 1; }
+html:not(.qgt-peek) .qgt-other-hide { display: none !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .qgt-other-fade { transition: opacity 0.15s ease; }
+}
+
+/* The board button for others' cards: bottom left, so it never covers the notice. */
+#qgt-others {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 9999;
+  padding: 6px 12px;
+  border: 1px solid var(--borderColor-default, #d1d9e0);
+  border-radius: 999px;
+  font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--fgColor-default, #1f2328);
+  background: var(--overlay-bgColor, var(--bgColor-default, #fff));
+  box-shadow: var(--shadow-floating-small, 0 4px 12px rgba(0, 0, 0, .15));
+  cursor: pointer;
+}
+#qgt-others:hover { background: var(--bgColor-muted, #f6f8fa); }
+#qgt-others:focus-visible { outline: 2px solid var(--focus-outlineColor, #0969da); outline-offset: 2px; }
+#qgt-others[aria-pressed="true"] { border-color: var(--fgColor-accent, #0969da); color: var(--fgColor-accent, #0969da); }

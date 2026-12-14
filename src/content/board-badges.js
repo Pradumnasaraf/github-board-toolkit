@@ -262,6 +262,50 @@ function hideFieldChip(card, value) {
   }
 }
 
+// --- Others' cards: faded or hidden -------------------------------------------------------------
+
+// A card someone else is on: its badge shows another person and not you. "Who set the status": the
+// person who set one of your statuses. "Who worked on it": the watched people who worked on it, when
+// you are not one of them. Cards without a badge, or not yet answered, always stay.
+function takenByOthers(info, statuses, track, me) {
+  const mine = String(me || "").toLowerCase();
+  if (!mine || !info) return false;
+  if (track === "activity") {
+    const people = Array.isArray(info.people) ? info.people.filter((p) => p?.login) : [];
+    return people.length > 0 && !people.some((p) => p.login.toLowerCase() === mine);
+  }
+  if (!info.login || !statuses.some((s) => s.toLowerCase() === String(info.status).toLowerCase())) return false;
+  return info.login.toLowerCase() !== mine;
+}
+
+// The board button: "Show all" for a quick look, "Hide again" to go back. Only for this page; the
+// setting itself stays as saved.
+let peeking = false;
+
+function othersButton(mode) {
+  let b = document.getElementById("qgt-others");
+  if (mode !== "fade" && mode !== "hide") {
+    peeking = false;
+    document.documentElement.classList?.remove("qgt-peek");
+    return b?.remove();
+  }
+  if (!b) {
+    b = document.createElement("button");
+    b.id = "qgt-others";
+    b.type = "button";
+    b.addEventListener("click", () => {
+      peeking = !peeking;
+      document.documentElement.classList.toggle("qgt-peek", peeking);
+      othersButton(b.dataset.mode);
+    });
+    document.body.appendChild(b);
+  }
+  b.dataset.mode = mode;
+  const what = mode === "hide" ? "hidden" : "faded";
+  b.textContent = peeking ? "Showing all cards · Hide others" : `Others' cards ${what} · Show all`;
+  b.setAttribute("aria-pressed", String(peeking));
+}
+
 // --- Copy-link button beside "repo #123" -------------------------------------------------------
 
 // A short message at the bottom of the page after a copy. One toast at a time; a new copy restarts it.
@@ -359,6 +403,9 @@ function render(card, anchor, link, info, statuses, names, features = {}, mode =
   card.classList.toggle("qgt-hl-rule", Boolean(border));
   if (border) card.style.setProperty("--qgt-rule", border);
   else card.style.removeProperty("--qgt-rule");
+  const taken = features.badges !== false && (mode.others === "fade" || mode.others === "hide") && takenByOthers(info, statuses, track, mode.me);
+  card.classList.toggle("qgt-other-fade", taken && mode.others === "fade");
+  card.classList.toggle("qgt-other-hide", taken && mode.others === "hide");
   const hideChips = () => tags.forEach((t) => t.value && hideFieldChip(card, t.value));
   const showsSomething = Boolean(cls || people.length || tags.length);
   const sig = JSON.stringify([cls, who, color, tags, people, info?.partial, people.length ? [names, mode] : 0]);
@@ -470,7 +517,9 @@ async function scanOnce() {
     }, RECHECK_MS);
   }
   const draw = (resp, cards = found) => {
-    for (const f of cards) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {}, resp?.features || {}, { track: resp?.track, weights: resp?.weights, recent: resp?.recent }, f.key);
+    const mode = { track: resp?.track, weights: resp?.weights, recent: resp?.recent, others: resp?.others, me: resp?.me };
+    for (const f of cards) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {}, resp?.features || {}, mode, f.key);
+    othersButton(resp?.features?.badges === false ? "show" : resp?.others);
   };
   try {
     // The first time, draw what the extension already knows straight away, then the fresh answer.
@@ -510,7 +559,7 @@ function schedule() {
 }
 
 const OURS = ["qgt-badge", "qgt-group", "qgt-tag", "qgt-line", "qgt-copy"];
-const ours = (n) => n.nodeType !== 1 || n.id === "qgt-notice" || n.id === "qgt-toast" || n.id === "qgt-why" || OURS.some((c) => n.classList?.contains(c)) || n.parentElement?.classList?.contains("qgt-copy");
+const ours = (n) => n.nodeType !== 1 || ["qgt-notice", "qgt-toast", "qgt-why", "qgt-others"].includes(n.id) || OURS.some((c) => n.classList?.contains(c)) || n.parentElement?.classList?.contains("qgt-copy");
 new MutationObserver((muts) => {
   if (muts.every((m) => [...m.addedNodes].every(ours) && [...m.removedNodes].every(ours))) return;
   schedule();
@@ -519,4 +568,6 @@ new MutationObserver((muts) => {
 // nothing; it catches up as soon as it is shown again.
 setInterval(() => { if (!document.hidden) scan(); }, 60 * 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) schedule(); });
+// Fade, hide or show others' cards as soon as the setting changes, from cards already known.
+api.storage?.onChanged?.addListener((changes, area) => { if (area === "local" && changes.others) schedule(); });
 schedule();
