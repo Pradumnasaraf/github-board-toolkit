@@ -95,7 +95,7 @@ function parseLogins(raw) {
 }
 
 async function getSettings() {
-  const s = await api.storage.local.get(["token", "field", "statuses", "project", "basketFilter", "hiddenRepos", "basketExtra", "names", "highlights", "badgesOn", "cardsOn", "coloursOn", "copyOn", "track", "watch", "activityWeights", "activityRecent", ...QGT_LEGACY_KEYS]);
+  const s = await api.storage.local.get(["token", "field", "statuses", "project", "basketFilter", "hiddenRepos", "basketExtra", "names", "highlights", "badgesOn", "cardsOn", "coloursOn", "copyOn", "track", "watch", "activityWeights", "activityRecent", "others", "account", ...QGT_LEGACY_KEYS]);
   const [owner, number] = String(s.project || DEFAULTS.project).split("/");
   return {
     token: (s.token || "").trim(),
@@ -114,6 +114,9 @@ async function getSettings() {
     weights: parseWeights(s.activityWeights),
     recent: (s.activityRecent ?? DEFAULTS.activityRecent) === true,
     features: { badges: s.badgesOn ?? DEFAULTS.badgesOn, cards: s.cardsOn ?? DEFAULTS.cardsOn, copy: s.copyOn ?? DEFAULTS.copyOn },
+    others: ["fade", "hide"].includes(s.others) ? s.others : DEFAULTS.others,
+    // Who is connected, saved by the settings page, so the board can tell your cards from others'.
+    account: typeof s.account?.login === "string" ? s.account.login : "",
   };
 }
 
@@ -448,8 +451,9 @@ async function lookupCards(keys, settings, { gen = generation, ttl = CARD_TTL_MS
 // Whatever is already known about these cards, however old (up to 30 minutes), without asking GitHub.
 // The board draws this first, then asks for fresh answers with "lookup".
 async function lookupCached(keys, view) {
-  const settings = await withColumns(await getSettings(), view, false);
+  let settings = await withColumns(await getSettings(), view, false);
   if (!settings.token) return { result: {} };
+  settings = await withMe(settings, false);
   await loadCardCache();
   pruneCardCache(Date.now());
   const result = {};
@@ -523,7 +527,20 @@ function colsKey(settings) {
 
 // What the board needs besides the per-card answers, to draw them.
 function boardView(settings) {
-  return { statuses: settings.statuses, names: settings.names, features: settings.features, track: settings.track, ...(settings.track === "activity" ? { weights: settings.weights, recent: settings.recent } : {}) };
+  return {
+    statuses: settings.statuses, names: settings.names, features: settings.features, track: settings.track,
+    ...(settings.track === "activity" ? { weights: settings.weights, recent: settings.recent } : {}),
+    ...(settings.others !== "show" && settings.me ? { others: settings.others, me: settings.me } : {}),
+  };
+}
+
+// Fading or hiding others' cards needs your login: the saved account, else the one already known.
+// Only when that is unknown and ask is true does it cost one call, once per worker.
+async function withMe(settings, ask = true) {
+  if (settings.others === "show") return settings;
+  let me = settings.account || viewerLogin;
+  if (!me && ask) me = await getViewer(settings.token).catch(() => "");
+  return me ? { ...settings, me } : settings;
 }
 
 async function lookup(keys, view, fresh = []) {
@@ -536,6 +553,7 @@ async function lookup(keys, view, fresh = []) {
   if (!settings.features.badges && !settings.rules.length) return { result: {}, ...boardView(settings) };
   try {
     if (settings.watch.length) settings = await withColumns(settings, view);
+    if (settings.features.badges) settings = await withMe(settings);
     return { result: await lookupCards(keys, settings, { gen, fresh }), ...boardView(settings) };
   } catch (e) {
     return { error: String(e.message || e), result: {}, ...boardView(settings) };
@@ -816,8 +834,9 @@ applyCardsSwitch();
 api.alarms.onAlarm.addListener((a) => { if (a.name === ALARM) basket(true); });
 // One Save writes and removes several keys; the refresh waits a moment so it runs once.
 let refreshTimer = null;
-// Keys that are not settings: who is connected. Writing them must not throw the caches away.
-const STATE_KEYS = ["account"];
+// Keys that do not change what is asked from GitHub: who is connected, and whether others' cards
+// are faded or hidden. Writing them must not throw the caches away.
+const STATE_KEYS = ["account", "others"];
 api.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || Object.keys(changes).every((k) => STATE_KEYS.includes(k))) return;
   generation++;

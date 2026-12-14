@@ -6,7 +6,7 @@ const DEFAULTS = QGT_DEFAULTS;
 const KEYS = [
   "token", "field", "statuses", "project", "projectUrl", "hiddenRepos", "basketExtra", "basketFilter", "names",
   "highlights", ...QGT_LEGACY_KEYS,
-  "badgesOn", "cardsOn", "coloursOn", "copyOn", "track", "watch", "activityWeights", "activityRecent",
+  "badgesOn", "cardsOn", "coloursOn", "copyOn", "track", "watch", "activityWeights", "activityRecent", "others",
 ];
 const PEOPLE_COLORS = ["#38bdf8", "#f472b6", "#a78bfa", "#fb923c", "#2dd4bf", "#facc15", "#4ade80"];
 
@@ -127,6 +127,7 @@ const watchTags = tagInput($("watch-tags"), $("watch-input"), {
 
 // What Who's on it shows: who set the field to a status, or which watched people worked on the issue.
 const track = () => ($("track-activity").checked ? "activity" : "field");
+const others = () => document.querySelector("input[name='others']:checked")?.value || DEFAULTS.others;
 function syncTrack() {
   $("field-mode").hidden = track() === "activity";
   $("activity-mode").hidden = track() !== "activity";
@@ -800,6 +801,7 @@ function fill(s) {
   statusTags.set(splitList(s.statuses ?? DEFAULTS.statuses));
   watchTags.set(splitList(s.watch ?? DEFAULTS.watch));
   $((s.track ?? DEFAULTS.track) === "activity" ? "track-activity" : "track-field").checked = true;
+  $(`others-${["fade", "hide"].includes(s.others) ? s.others : DEFAULTS.others}`).checked = true;
   syncTrack();
   fillWeights(s.activityWeights);
   $("recent").checked = (s.activityRecent ?? DEFAULTS.activityRecent) === true;
@@ -863,6 +865,7 @@ $("save").addEventListener("click", async () => {
     statuses: statuses.join(", "),
     field: ui.field.value.trim() || DEFAULTS.field,
     track: track(),
+    others: others(),
     watch: watch.join(", "),
     activityWeights: readWeights(),
     activityRecent: $("recent").checked,

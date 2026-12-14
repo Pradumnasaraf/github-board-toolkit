@@ -35,6 +35,9 @@ const QGT_DEFAULTS = Object.freeze({
   activityWeights: Object.freeze({ comments: 1, move: 1, assign: 1, close: 1, open: 0, labels: 0, fields: 0 }),
   // Who worked on it only: work from the last 7 days counts double.
   activityRecent: false,
+  // Cards someone else is on (their badge shows another person): "show", "fade" or "hide".
+  // Only on the board, and only on screen; the board has a button to show them all again.
+  others: "show",
 });
 
 // Settings saved before Card colours became rules-only kept fixed Customer and P0 colours.

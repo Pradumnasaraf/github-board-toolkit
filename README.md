@@ -49,6 +49,8 @@ Pick one of two ways under **Who's on it**:
 
 Moves count when the columns come from the board's Status or from an issue field; a field that exists only in the project keeps no history on GitHub, so moves between its columns cannot be counted.
 
+**Other people's cards** can stay **Visible** (default), be **Faded**, or be **Hidden**: the cards whose badge shows someone else, so you see your own cards and free ones. A button at the bottom left of the board shows them all again for a moment.
+
 ### Card colours
 
 Add rules: a label or field, *is* or *is not*, and a value. Free-text fields, like Customer, can match *any value* and show it in the tag: `Customer · Globex`. The first match sets the border.
@@ -63,7 +65,7 @@ Turn on **My cards** to keep your cards in the toolbar: grouped by status, longe
 |---|---|---|
 | **Connect GitHub** | Your token. Once connected, shows who you are. | none |
 | **Your project** | The project link. Under **Advanced**: repositories to leave out of My cards, and an extra filter. | none |
-| **Who's on it** | *Who set the status*: the field and statuses. *Who worked on it*: the people to watch, the points for each kind of action, and an option to count the last 7 days double. Optional names and colours for people. | on, Who set the status, Status, In progress |
+| **Who's on it** | *Who set the status*: the field and statuses. *Who worked on it*: the people to watch, the points for each kind of action, and an option to count the last 7 days double. Other people's cards: visible, faded or hidden. Optional names and colours for people. | on, Who set the status, Status, In progress, Visible |
 | **My cards** | Nothing to set. Off: no popup, no number, and the icon opens the settings. | off |
 | **Card colours** | Rules, as above. | on, no rules |
 | **Copy link** | Nothing to set. | on |
