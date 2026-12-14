@@ -1,3 +1,12 @@
+# [1.5.0](https://github.com/Pradumnasaraf/github-board-toolkit/compare/v1.4.0...v1.5.0) (2026-12-14)
+
+
+### Features
+
+* fade or hide cards other people are working on ([#10](https://github.com/Pradumnasaraf/github-board-toolkit/issues/10)) ([c9d73c7](https://github.com/Pradumnasaraf/github-board-toolkit/commit/c9d73c74bb66569d6a1baf83f260eea35356c4a2)), closes [#9](https://github.com/Pradumnasaraf/github-board-toolkit/issues/9)
+
+
+
 # [1.4.0](https://github.com/Pradumnasaraf/github-board-toolkit/compare/v1.3.0...v1.4.0) (2026-12-11)
 
 
