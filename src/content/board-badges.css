@@ -202,10 +202,24 @@ html:not(.qgt-peek) .qgt-other-hide { display: none !important; }
 #qgt-others:hover { background: var(--bgColor-muted, #f6f8fa); }
 #qgt-others:focus-visible { outline: 2px solid var(--focus-outlineColor, #0969da); outline-offset: 2px; }
 #qgt-others[aria-pressed="true"] { border-color: var(--fgColor-accent, #0969da); color: var(--fgColor-accent, #0969da); }
-/* Fix in image chips: a green dot then "In <image>", shown only when the image holds the fix. */
-.qgt-image { --qgt-img: #1a7f37; gap: 5px; background: color-mix(in srgb, var(--qgt-img) 12%, #fff); color: color-mix(in srgb, var(--qgt-img) 75%, #000); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--qgt-img) 55%, transparent); cursor: help; }
-.qgt-image::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--qgt-img); }
-[data-color-mode="dark"] .qgt-image { --qgt-img: #3fb950; background: color-mix(in srgb, var(--qgt-img) 18%, transparent); color: color-mix(in srgb, var(--qgt-img) 55%, #fff); }
+
+/* Fix status chips: green merged, amber partly merged, blue open, grey closed, dashed when none is linked. */
+.qgt-fix { --qgt-fix: #1a7f37; background: color-mix(in srgb, var(--qgt-fix) 12%, #fff); color: color-mix(in srgb, var(--qgt-fix) 78%, #000); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--qgt-fix) 55%, transparent); cursor: help; }
+.qgt-fix-partial { --qgt-fix: #9a6700; }
+.qgt-fix-open { --qgt-fix: #0969da; }
+.qgt-fix-closed, .qgt-fix-none { --qgt-fix: #59636e; }
+.qgt-fix-none { background: transparent; box-shadow: none; border: 1px dashed var(--qgt-fix); line-height: 18px; }
+[data-color-mode="dark"] .qgt-fix { background: color-mix(in srgb, var(--qgt-fix) 18%, transparent); color: color-mix(in srgb, var(--qgt-fix) 60%, #fff); }
+[data-color-mode="dark"] .qgt-fix-none { background: transparent; }
+[data-color-mode="dark"] .qgt-fix-merged { --qgt-fix: #3fb950; }
+[data-color-mode="dark"] .qgt-fix-partial { --qgt-fix: #d29922; }
+[data-color-mode="dark"] .qgt-fix-open { --qgt-fix: #4493f8; }
+[data-color-mode="dark"] .qgt-fix-closed, [data-color-mode="dark"] .qgt-fix-none { --qgt-fix: #9198a1; }
 @media (prefers-color-scheme: dark) {
-  [data-color-mode="auto"] .qgt-image { --qgt-img: #3fb950; background: color-mix(in srgb, var(--qgt-img) 18%, transparent); color: color-mix(in srgb, var(--qgt-img) 55%, #fff); }
+  [data-color-mode="auto"] .qgt-fix { background: color-mix(in srgb, var(--qgt-fix) 18%, transparent); color: color-mix(in srgb, var(--qgt-fix) 60%, #fff); }
+  [data-color-mode="auto"] .qgt-fix-none { background: transparent; }
+  [data-color-mode="auto"] .qgt-fix-merged { --qgt-fix: #3fb950; }
+  [data-color-mode="auto"] .qgt-fix-partial { --qgt-fix: #d29922; }
+  [data-color-mode="auto"] .qgt-fix-open { --qgt-fix: #4493f8; }
+  [data-color-mode="auto"] .qgt-fix-closed, [data-color-mode="auto"] .qgt-fix-none { --qgt-fix: #9198a1; }
 }

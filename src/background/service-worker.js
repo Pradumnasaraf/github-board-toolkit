@@ -94,32 +94,10 @@ function parseLogins(raw) {
   return [...new Set(parseList(raw).map((l) => l.replace(/^@/, "").toLowerCase()).filter((l) => /^[a-z0-9-]+$/.test(l)))];
 }
 
-// Image rows from the settings (see src/shared/defaults.js). Rows missing a repository, workflow,
-// job or branch are skipped until they are finished.
-const IMAGE_KINDS = ["branch", "pr"];
-const REPO_RE = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
-function parseImages(raw) {
-  if (!Array.isArray(raw)) return [];
-  const str = (v) => (typeof v === "string" ? v.trim() : "");
-  const out = [];
-  for (const r of raw) {
-    if (!r || typeof r !== "object") continue;
-    const kind = IMAGE_KINDS.includes(r.kind) ? r.kind : "branch";
-    const [repo, workflow, job, branch] = [r.repo, r.workflow, r.job, r.branch].map(str);
-    if (!REPO_RE.test(repo) || !workflow || !job || (kind === "branch" && !branch)) continue;
-    const image = { name: str(r.name) || (kind === "pr" ? "PR image" : branch), kind, repo, workflow, job, branch: kind === "branch" ? branch : "" };
-    const [fromRepo, fromWorkflow, fromJob] = [r.fromRepo, r.fromWorkflow, r.fromJob].map(str);
-    if (kind === "branch" && REPO_RE.test(fromRepo) && fromWorkflow && fromJob) image.from = { repo: fromRepo, workflow: fromWorkflow, job: fromJob, branch };
-    out.push(image);
-  }
-  return out;
-}
-
 async function getSettings() {
-  const s = await api.storage.local.get(["token", "field", "statuses", "project", "basketFilter", "hiddenRepos", "basketExtra", "names", "highlights", "badgesOn", "cardsOn", "coloursOn", "copyOn", "track", "watch", "activityWeights", "activityRecent", "others", "account", "imagesOn", "imageStatuses", "images", ...QGT_LEGACY_KEYS]);
+  const s = await api.storage.local.get(["token", "field", "statuses", "project", "basketFilter", "hiddenRepos", "basketExtra", "names", "highlights", "badgesOn", "cardsOn", "coloursOn", "copyOn", "track", "watch", "activityWeights", "activityRecent", "others", "account", "fixOn", "fixStatuses", "fixNoPr", ...QGT_LEGACY_KEYS]);
   const [owner, number] = String(s.project || DEFAULTS.project).split("/");
-  const images = parseImages(s.images ?? DEFAULTS.images);
-  const imageStatuses = parseList(s.imageStatuses ?? DEFAULTS.imageStatuses);
+  const fixStatuses = parseList(s.fixStatuses ?? DEFAULTS.fixStatuses);
   return {
     token: (s.token || "").trim(),
     field: (s.field || DEFAULTS.field).trim(),
@@ -136,15 +114,15 @@ async function getSettings() {
     watch: s.track === "activity" ? parseLogins(s.watch ?? DEFAULTS.watch) : [],
     weights: parseWeights(s.activityWeights),
     recent: (s.activityRecent ?? DEFAULTS.activityRecent) === true,
-    images,
-    imageStatuses,
     features: {
       badges: s.badgesOn ?? DEFAULTS.badgesOn,
       cards: s.cardsOn ?? DEFAULTS.cardsOn,
       copy: s.copyOn ?? DEFAULTS.copyOn,
-      // On only once there is something to check and somewhere to show it.
-      images: Boolean((s.imagesOn ?? DEFAULTS.imagesOn) && images.length && imageStatuses.length),
+      // On only once there are statuses to show it in.
+      fix: Boolean((s.fixOn ?? DEFAULTS.fixOn) && fixStatuses.length),
     },
+    fixStatuses,
+    fixNoPr: (s.fixNoPr ?? DEFAULTS.fixNoPr) === true,
     others: ["fade", "hide"].includes(s.others) ? s.others : DEFAULTS.others,
     // Who is connected, saved by the settings page, so the board can tell your cards from others'.
     account: typeof s.account?.login === "string" ? s.account.login : "",
@@ -259,14 +237,15 @@ ${types.map(([t]) => `  ... on ${t} { createdAt ${t === "IssueComment" ? "author
   return parts.join("\n");
 }
 
-// The pull requests that close the issue, for Fix in image. Closed ones are kept so a card can say
-// its only pull request was closed without merging.
-const CLOSING_PRS = "closedByPullRequestsReferences(first: 5, includeClosedPrs: true) { nodes { number state headRefOid mergeCommit { oid } repository { nameWithOwner } } }";
+// Labels and field values are asked for only when a rule reads them, activity only when people are watched.
+// The pull requests that close the issue, for Fix status. Closed ones are asked for too, so a card
+// can say its only pull request was closed without merging.
+const CLOSING_PRS = "closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number state isDraft mergedAt baseRefName mergeCommit { oid } repository { nameWithOwner defaultBranchRef { name } } } }";
 
 // Labels and field values are asked for only when a rule reads them, activity only when people are
-// watched, closing pull requests only when Fix in image is on.
-function issueFields(rules = [], watch = [], weights = DEFAULTS.activityWeights, images = false) {
-  return [rules.some((r) => r.target === "label") && LABELS, rules.some((r) => r.target === "field") && FIELD_VALUES, images && CLOSING_PRS, TIMELINE, watch.length && activityQuery(weights)].filter(Boolean).join("\n");
+// watched, closing pull requests only when Fix status is on.
+function issueFields(rules = [], watch = [], weights = DEFAULTS.activityWeights, fix = false) {
+  return [rules.some((r) => r.target === "label") && LABELS, rules.some((r) => r.target === "field") && FIELD_VALUES, fix && CLOSING_PRS, TIMELINE, watch.length && activityQuery(weights)].filter(Boolean).join("\n");
 }
 
 // Whether a timeline event changed the followed field: an issue field with that name, or the board's
@@ -352,19 +331,9 @@ function latestChange(nodes, settings) {
   return { status, login: by.actor?.login ?? "ghost", name, at: by.createdAt };
 }
 
-// "Who worked on it": the watched people, most points first. With Fix in image on, also the followed
-// field's value, since the image chips are only for cards in its statuses.
-function activitySummary(issue, settings) {
-  // Only the newest activity is read. When an issue has more, older comments are not counted.
-  const activity = issue?.activity;
-  const partial = Boolean(activity && activity.totalCount > (activity.nodes || []).length);
-  const status = settings.features?.images ? latestChange(issue?.timelineItems?.nodes, settings).status : undefined;
-  return { people: participants(issue, settings), ...(partial ? { partial } : {}), ...(status ? { status } : {}) };
-}
-
 // Who set the status, plus a { text, color, value? } tag for each card colour rule that matches,
 // in the order of the settings. value is the field value a tag stands for.
-function summarize(issue, settings) {
+function summarize(issue, settings, key = "") {
   const values = issue?.issueFieldValues?.nodes || [];
   const fieldValue = (name) => {
     const v = values.find((x) => x?.field?.name?.toLowerCase() === name.toLowerCase());
@@ -397,27 +366,74 @@ function summarize(issue, settings) {
     }
     tags.push({ text, color: r.color, ...(shown ? { value: shown } : {}) });
   }
-  // Fix in image picks cards by the followed field's value, so activity mode keeps it too.
-  const out = settings.track === "activity" ? activitySummary(issue, settings) : latestChange(issue?.timelineItems?.nodes, settings);
-  out.tags = tags;
-  const prs = issue?.closedByPullRequestsReferences?.nodes;
-  if (Array.isArray(prs)) {
-    out.prs = prs.filter((p) => p?.repository?.nameWithOwner && p.number).map((p) => ({
-      repo: p.repository.nameWithOwner,
-      number: p.number,
-      state: p.state,
-      head: p.headRefOid || "",
-      merge: p.mergeCommit?.oid || "",
-    }));
+  const fix = settings.features?.fix && Array.isArray(issue?.closedByPullRequestsReferences?.nodes) ? { fix: fixChip(issue.closedByPullRequestsReferences.nodes, String(key).split("#")[0]) } : {};
+  if (settings.track === "activity") {
+    // Only the newest activity is read. When an issue has more, older comments are not counted.
+    const activity = issue?.activity;
+    const partial = Boolean(activity && activity.totalCount > (activity.nodes || []).length);
+    // Fix status picks cards by the followed field's value, so this mode keeps it too.
+    const status = settings.features?.fix ? latestChange(issue?.timelineItems?.nodes, settings).status : null;
+    return { people: participants(issue, settings), ...(partial ? { partial } : {}), ...(status ? { status } : {}), tags, ...fix };
   }
-  return out;
+  return { ...latestChange(issue?.timelineItems?.nodes, settings), tags, ...fix };
+}
+
+// --- Fix status: the state of the pull requests that close the issue ---------------------------
+// Only what GitHub states: merged, open, draft or closed without merging, and where. It never says
+// which image or build holds the fix. kind: merged, partial (some merged, some open), open, closed
+// or none (no closing pull request).
+
+const FIX_REFS_SHOWN = 3;
+
+function fixChip(nodes, issueRepo = "") {
+  const prs = (nodes || []).filter((p) => p?.repository?.nameWithOwner && Number.isInteger(p.number)).map((p) => ({
+    repo: p.repository.nameWithOwner,
+    number: p.number,
+    state: p.state,
+    draft: p.isDraft === true,
+    base: String(p.baseRefName || ""),
+    main: String(p.repository.defaultBranchRef?.name || ""),
+    mergedAt: String(p.mergedAt || ""),
+    merge: String(p.mergeCommit?.oid || ""),
+  }));
+  // Another repository shows its name: core#829, or the full name when the owner differs too.
+  const ref = (p) => {
+    if (p.repo.toLowerCase() === issueRepo.toLowerCase()) return `#${p.number}`;
+    const [owner, name] = p.repo.split("/");
+    return owner.toLowerCase() === issueRepo.split("/")[0].toLowerCase() ? `${name}#${p.number}` : `${p.repo}#${p.number}`;
+  };
+  const refs = (list) => list.slice(0, FIX_REFS_SHOWN).map(ref).join(", ") + (list.length > FIX_REFS_SHOWN ? ` +${list.length - FIX_REFS_SHOWN}` : "");
+  const line = (p) => {
+    const into = p.base ? ` into ${p.base}` : "";
+    if (p.state === "MERGED") return `${p.repo}#${p.number}: merged${into}${p.mergedAt ? ` on ${p.mergedAt.slice(0, 10)}` : ""}${p.merge ? `, commit ${p.merge.slice(0, 7)}` : ""}`;
+    if (p.state === "OPEN") return `${p.repo}#${p.number}: ${p.draft ? "draft" : "open"}${into}`;
+    return `${p.repo}#${p.number}: closed without merging`;
+  };
+  const merged = prs.filter((p) => p.state === "MERGED");
+  const open = prs.filter((p) => p.state === "OPEN");
+  // A closed attempt says nothing once another pull request is merged or open.
+  const shown = merged.length || open.length ? [...merged, ...open] : prs;
+  const title = [...shown.map(line), "Merged is not the same as in an image you can test."].join("\n");
+  if (!prs.length) return { kind: "none", text: "No linked PR", title: "No pull request is linked to close this issue." };
+  if (merged.length && open.length) return { kind: "partial", text: `${merged.length} of ${merged.length + open.length} fixes merged`, title };
+  if (merged.length) {
+    // Merged somewhere other than the default branch, like a release branch: say where.
+    const bases = [...new Set(merged.map((p) => (p.base && p.main && p.base !== p.main ? p.base : "")))];
+    const into = bases.length === 1 && bases[0] ? ` into ${bases[0]}` : "";
+    return { kind: "merged", text: `${merged.length > 1 ? "Fixes" : "Fix"} merged ${refs(merged)}${into}`, title };
+  }
+  if (open.length) {
+    const word = open.every((p) => p.draft) ? "draft" : "open";
+    return { kind: "open", text: `${open.length > 1 ? "Fix PRs" : "Fix PR"} ${word} ${refs(open)}`, title };
+  }
+  return { kind: "closed", text: `Fix PR closed, not merged ${refs(prs)}`, title };
 }
 
 // GitHub sometimes returns an empty timeline for an issue inside a large aliased query, with no error.
 // Small batches avoid most of it, and any empty answer is asked again on its own batch before it is trusted.
 async function fetchChanges(keys, settings) {
   const { token } = settings;
-  const fields = issueFields(settings.rules, settings.watch, settings.weights, settings.features?.images);
+  const fields = issueFields(settings.rules, settings.watch, settings.weights, settings.features?.fix);
   const out = {};
   const chunks = [];
   for (let i = 0; i < keys.length; i += BATCH) chunks.push(keys.slice(i, i + BATCH));
@@ -433,14 +449,14 @@ async function fetchChanges(keys, settings) {
       const act = issue?.activity;
       const actGap = Boolean(act && act.totalCount > 0 && !act.nodes?.length);
       const answered = !actGap && (issue?.timelineItems?.nodes?.length || (settings.watch?.length && act?.nodes?.length));
-      if (answered) out[k] = summarize(issue, settings);
+      if (answered) out[k] = summarize(issue, settings, k);
       else empty.push(k);
     });
   });
   await runLimited(empty, CONCURRENCY, async (k) => {
     const { query, variables } = batchQuery([k], fields);
     const data = await graphql(token, query, variables);
-    out[k] = summarize(data.i0?.issue, settings);
+    out[k] = summarize(data.i0?.issue, settings, k);
   });
   return out;
 }
@@ -582,7 +598,7 @@ function colsKey(settings) {
 function boardView(settings) {
   return {
     statuses: settings.statuses, names: settings.names, features: settings.features, track: settings.track,
-    ...(settings.features.images ? { imageStatuses: settings.imageStatuses } : {}),
+    ...(settings.features.fix ? { fixStatuses: settings.fixStatuses, fixNoPr: settings.fixNoPr } : {}),
     ...(settings.track === "activity" ? { weights: settings.weights, recent: settings.recent } : {}),
     ...(settings.others !== "show" && settings.me ? { others: settings.others, me: settings.me } : {}),
   };
@@ -603,8 +619,8 @@ async function lookup(keys, view, fresh = []) {
   if (!settings.token) return { error: "no-token" };
   // With the badge switch off nobody is drawn, so no activity is asked for (card colours may still be on).
   if (!settings.features.badges) settings = { ...settings, watch: [] };
-  // With badges, card colours and Fix in image all off, the board shows only the copy button: nothing to ask.
-  if (!settings.features.badges && !settings.rules.length && !settings.features.images) return { result: {}, ...boardView(settings) };
+  // With badges, card colours and Fix status all off, the board shows only the copy button: nothing to ask.
+  if (!settings.features.badges && !settings.rules.length && !settings.features.fix) return { result: {}, ...boardView(settings) };
   try {
     if (settings.watch.length) settings = await withColumns(settings, view);
     if (settings.features.badges) settings = await withMe(settings);
@@ -823,215 +839,6 @@ async function readSuggestions() {
   }
 }
 
-// --- Fix in image: is the issue's fix in the image to test? ----------------------------------
-// Everything comes from GitHub Actions on api.github.com, no registry is asked:
-// - a branch image (develop) was built from the newest run of its workflow on that branch whose
-//   publish job succeeded; the fix is in when that commit contains the pull request's merge commit;
-// - a pull request image holds the fix when its publish job succeeded on the pull request's latest commit;
-// - an image that takes code from another repository (an enterprise build that pulls the open
-//   source snapshot) holds that repository's code up to the newest snapshot published before the
-//   image was built. That is an estimate from run times, and the chip's hover says so.
-// Finished runs and compares never change, so they are kept for the session; the newest build is
-// asked again after a few minutes.
-
-const REST_URL = "https://api.github.com";
-const IMAGE_TTL_MS = 5 * 60 * 1000;
-const PR_IMAGE_TTL_MS = 2 * 60 * 1000;
-const RUN_PAGE = 20; // runs looked at for the newest image; a run's jobs cost one request each
-const PR_RUNS = 5;
-const IMAGE_KEEP = 500; // entries per cache bucket
-const SHA_RE = /^[0-9a-f]{40}$/;
-
-let imageStore = { jobs: {}, compare: {}, build: {}, pr: {} };
-let imageStoreLoaded = false;
-let imageSaveTimer = null;
-const imageRuns = new Map(); // requests on their way, shared by callers that arrive together
-
-async function rest(token, path) {
-  const res = await fetch(`${REST_URL}${path}`, {
-    headers: { Authorization: `bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
-  });
-  if (res.status === 401) throw new Error("GitHub rejected the token (401). Replace it in the extension settings.");
-  if (res.status === 403 || res.status === 429) throw new Error("GitHub refused (rate limit, or the token cannot read Actions).");
-  if (res.status === 404) throw new Error("Not found, or the token cannot read this repository's Actions.");
-  if (!res.ok) throw new Error(`GitHub API responded with HTTP ${res.status}.`);
-  return res.json();
-}
-
-// Repository names come from settings and page links, so each part is encoded into the path.
-const repoPath = (repo) => repo.split("/").map(encodeURIComponent).join("/");
-const sameRepo = (a, b) => Boolean(a && b) && a.toLowerCase() === b.toLowerCase();
-const short = (sha) => String(sha || "").slice(0, 7);
-const shortTime = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
-
-async function loadImageStore() {
-  if (imageStoreLoaded) return;
-  imageStoreLoaded = true;
-  const { images } = (await api.storage.session?.get("images")) || {};
-  if (images && typeof images === "object") for (const b of Object.keys(imageStore)) Object.assign(imageStore[b], images[b] || {}, imageStore[b]);
-}
-
-function saveImageStore() {
-  clearTimeout(imageSaveTimer);
-  imageSaveTimer = setTimeout(() => api.storage.session?.set({ images: imageStore }), 500);
-}
-
-// Returns the cached answer while it is fresh, or asks once for everyone waiting. ttl may depend on
-// the answer: a finished run never changes, a running one is asked again.
-async function cachedImage(bucket, key, ttl, load) {
-  await loadImageStore();
-  const hit = imageStore[bucket][key];
-  if (hit && Date.now() - hit.ts < (typeof ttl === "function" ? ttl(hit.data) : ttl)) return hit.data;
-  const id = `${bucket}|${key}`;
-  if (!imageRuns.has(id)) {
-    const gen = generation;
-    imageRuns.set(id, load().then((data) => {
-      if (gen === generation) {
-        const store = imageStore[bucket];
-        delete store[key]; // re-added last, so the oldest entries are the ones trimmed
-        store[key] = { ts: Date.now(), data };
-        const keys = Object.keys(store);
-        for (const k of keys.slice(0, Math.max(0, keys.length - IMAGE_KEEP))) delete store[k];
-        saveImageStore();
-      }
-      return data;
-    }).finally(() => imageRuns.delete(id)));
-  }
-  return imageRuns.get(id);
-}
-
-async function runJobs(token, repo, run) {
-  return cachedImage("jobs", `${repo}:${run.id}`, (d) => (run.status === "completed" && d.done ? Infinity : 0), async () => {
-    const data = await rest(token, `/repos/${repoPath(repo)}/actions/runs/${Number(run.id)}/jobs?filter=latest&per_page=100`);
-    const jobs = (data.jobs || []).map((j) => ({ name: String(j.name || ""), status: j.status, conclusion: j.conclusion, started: j.started_at, completed: j.completed_at }));
-    return { jobs, done: run.status === "completed" };
-  });
-}
-
-// A job called from a reusable workflow shows up as "Job / inner job", one entry per inner job.
-// ready: at least one part succeeded and none failed. Skipped alone means the job did not run.
-function jobState(jobs, name) {
-  const mine = jobs.filter((j) => j.name === name || j.name.startsWith(`${name} / `));
-  const times = (k) => mine.map((j) => j[k]).filter(Boolean).sort();
-  const at = { started: times("started")[0] || null, completed: times("completed").pop() || null };
-  if (mine.some((j) => j.status !== "completed")) return { state: "building", ...at };
-  if (mine.some((j) => !["success", "skipped", "neutral"].includes(j.conclusion))) return { state: "failed", ...at };
-  if (mine.some((j) => j.conclusion === "success")) return { state: "ready", ...at };
-  return { state: "none", ...at };
-}
-
-// The newest run of a workflow on a branch whose job succeeded, optionally only among jobs that
-// finished before a time.
-async function newestBuild(token, { repo, workflow, job, branch }, before = null) {
-  let path = `/repos/${repoPath(repo)}/actions/workflows/${encodeURIComponent(workflow)}/runs?branch=${encodeURIComponent(branch)}&per_page=${RUN_PAGE}`;
-  if (before) path += `&created=${encodeURIComponent(`<${before}`)}`;
-  const runs = (await rest(token, path)).workflow_runs || [];
-  for (const run of runs) {
-    const s = jobState((await runJobs(token, repo, run)).jobs, job);
-    if (s.state !== "ready" || (before && s.completed > before)) continue;
-    return { sha: run.head_sha, started: s.started, completed: s.completed };
-  }
-  return null;
-}
-
-function imageBuild(token, image) {
-  return cachedImage("build", JSON.stringify(image), IMAGE_TTL_MS, async () => {
-    const build = await newestBuild(token, image);
-    // The other repository's code is the newest snapshot published before this image started building.
-    if (build && image.from) build.from = await newestBuild(token, image.from, build.started);
-    return build;
-  });
-}
-
-// Does head contain base? "ahead" or "identical" means yes.
-async function contains(token, repo, base, head) {
-  if (!SHA_RE.test(base) || !SHA_RE.test(head)) return false;
-  if (base === head) return true;
-  const status = await cachedImage("compare", `${repo}:${base}...${head}`, Infinity, async () =>
-    (await rest(token, `/repos/${repoPath(repo)}/compare/${base}...${head}?per_page=1`)).status);
-  return status === "ahead" || status === "identical";
-}
-
-function prImage(token, image, pr) {
-  return cachedImage("pr", `${image.repo}:${pr.head}:${image.workflow}:${image.job}`, (d) => (d.state === "ready" ? Infinity : PR_IMAGE_TTL_MS), async () => {
-    if (!SHA_RE.test(pr.head)) return { state: "none" };
-    const path = `/repos/${repoPath(image.repo)}/actions/workflows/${encodeURIComponent(image.workflow)}/runs?head_sha=${pr.head}&per_page=${PR_RUNS}`;
-    const runs = (await rest(token, path)).workflow_runs || [];
-    let found = { state: "none" };
-    for (const run of runs) {
-      const s = jobState((await runJobs(token, image.repo, run)).jobs, image.job);
-      if (s.state === "ready") return s;
-      if (found.state === "none" && s.state !== "none") found = s;
-    }
-    return found;
-  });
-}
-
-// A chip only says where the fix is: "In <image name>". An image without the fix, one still
-// building or one that failed shows nothing, so the card stays quiet until there is something to test.
-
-async function prChip(token, image, pr, many) {
-  const s = await prImage(token, image, pr);
-  if (s.state !== "ready") return null;
-  return {
-    text: many ? `In ${image.name} (#${pr.number})` : `In ${image.name}`,
-    title: `Built from #${pr.number}'s latest commit ${short(pr.head)} (${shortTime(s.completed)}).`,
-  };
-}
-
-async function branchChip(token, image, merged) {
-  const build = await imageBuild(token, image);
-  if (!build) return null;
-  for (const pr of merged) {
-    const direct = sameRepo(pr.repo, image.repo);
-    const src = direct ? build : build.from;
-    if (!src || !(await contains(token, direct ? image.repo : image.from.repo, pr.merge, src.sha))) return null;
-  }
-  const prs = merged.map((p) => `#${p.number} merged as ${short(p.merge)}`).join(", ");
-  const built = `${image.name} image built from ${short(build.sha)} (${shortTime(build.completed)})`;
-  const usesFrom = image.from && merged.some((p) => !sameRepo(p.repo, image.repo));
-  const from = usesFrom ? `, with ${image.from.repo} code up to ${short(build.from.sha)}. That is an estimate from run times.` : ".";
-  return { text: `In ${image.name}`, title: `${prs}. ${built}${from}` };
-}
-
-// One chip per image that holds the fix: a pull request image while the pull request is open, a
-// branch image once it is merged. GitHub errors go to `errors`, so the board can say so once.
-async function imageChips(token, card, images, errors = []) {
-  const live = (card.prs || []).filter((p) => p.state === "OPEN" || (p.state === "MERGED" && p.merge));
-  const out = [];
-  for (const image of images) {
-    try {
-      if (image.kind === "pr") {
-        const open = live.filter((p) => p.state === "OPEN" && sameRepo(p.repo, image.repo));
-        for (const pr of open) out.push(await prChip(token, image, pr, open.length > 1));
-      } else {
-        const merged = live.filter((p) => p.state === "MERGED" && (sameRepo(p.repo, image.repo) || sameRepo(p.repo, image.from?.repo)));
-        if (merged.length) out.push(await branchChip(token, image, merged));
-      }
-    } catch (e) {
-      errors.push(`${image.name}: ${e.message || e}`);
-    }
-  }
-  return out.filter(Boolean);
-}
-
-// Chips for the cards whose status is one of the Fix in image statuses. Cards come from the card
-// cache, which the board's lookup has just filled.
-async function imageLookup(keys, view) {
-  let settings = await getSettings();
-  if (!settings.token || !settings.features.images) return { result: {} };
-  // The same cache entries the board's lookup just wrote: per columns in "Who worked on it" mode.
-  if (!settings.features.badges) settings = { ...settings, watch: [] };
-  if (settings.watch.length) settings = await withColumns(settings, view, false);
-  await loadCardCache();
-  const wanted = new Set(settings.imageStatuses.map((s) => s.toLowerCase()));
-  const cards = [...new Set(keys)].filter(isKey).map((k) => [k, cardCache.get(cacheKey(k, settings))]).filter(([, c]) => c?.prs && wanted.has(String(c.status).toLowerCase()));
-  const result = {};
-  const errors = [];
-  await runLimited(cards, CONCURRENCY, async ([k, c]) => { result[k] = await imageChips(settings.token, c, settings.images, errors); });
-  return errors.length ? { result, error: `Fix in image: ${errors[0]}` } : { result };
-}
-
 // --- Wiring ----------------------------------------------------------------------------------
 
 // Connecting: who the token belongs to, and for classic tokens (which list their scopes) whether it
@@ -1060,7 +867,6 @@ api.runtime.onMessage.addListener((msg, sender, reply) => {
     lookup(keys, msg.view, fresh).then(reply);
   }
   else if (msg?.type === "lookupCached") lookupCached(Array.isArray(msg.keys) ? msg.keys.slice(0, 1000) : [], msg.view).then(reply);
-  else if (msg?.type === "images") imageLookup(Array.isArray(msg.keys) ? msg.keys.slice(0, 1000) : [], msg.view).then(reply);
   else if (msg?.type === "basket") basket(msg.force === true).then(reply);
   else if (msg?.type === "basketSnapshot") (api.storage.session ? api.storage.session.get("basketSnapshot") : Promise.resolve({})).then((s) => reply(s.basketSnapshot || null));
   else if (msg?.type === "testToken") testToken(msg.token).then(reply);
@@ -1110,10 +916,6 @@ api.storage.onChanged.addListener((changes, area) => {
   api.storage.session?.remove("cards");
   basketCache = null;
   suggestCache = null;
-  imageStore = { jobs: {}, compare: {}, build: {}, pr: {} };
-  imageStoreLoaded = true;
-  clearTimeout(imageSaveTimer);
-  api.storage.session?.remove("images");
   if (changes.token) viewerLogin = null;
   api.storage.session?.remove("basketSnapshot");
   clearTimeout(refreshTimer);

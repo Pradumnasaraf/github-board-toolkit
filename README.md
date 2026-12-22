@@ -15,8 +15,8 @@
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/feature-badges-dark.png"><img src="docs/screenshots/feature-badges-light.png" alt="A card with a person badge" width="180"></picture> | **Who's on it.** Each card shows who is on it: who moved it to your status, or who worked on it most. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/feature-colours-dark.png"><img src="docs/screenshots/feature-colours-light.png" alt="A card with a red border and a P0 tag" width="180"></picture> | **Card colours.** Cards that match your rules get a coloured border and a tag, like *Priority is P0* or *Label is bug*. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/feature-copy-dark.png"><img src="docs/screenshots/feature-copy-light.png" alt="A card with a copy button" width="180"></picture> | **Copy link.** A button next to `repo #123` copies the issue link. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/feature-fix-dark.png"><img src="docs/screenshots/feature-fix-light.png" alt="A card with a green Fix merged chip" width="180"></picture> | **Fix status.** Cards in your QA statuses show whether the pull requests that close the issue are merged, open or closed. Off until you turn it on. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/feature-cards-dark.png"><img src="docs/screenshots/feature-cards-light.png" alt="The toolbar icon with a count, and the My cards list" width="180"></picture> | **My cards.** Your own cards in the toolbar, with a count on the icon. Off until you turn it on. |
-| <img src="docs/screenshots/fix-in-image-board.png" alt="Cards with Fix in image chips" width="180"> | **Fix in image.** A chip names each image that already holds the issue's fix, like `In develop` or `In PR image`. Off until you set it up. |
 
 Each feature has its own switch in the settings.
 
@@ -37,7 +37,7 @@ Each feature has its own switch in the settings.
 3. Paste your **project link** from the browser's address bar and click **Save**.
 4. Reload the board.
 
-A classic token needs `repo` and `read:project`; a fine-grained token needs *Issues: read* and organization *Projects: read*. **Fix in image** also needs *Actions: read*, *Contents: read* and *Pull requests: read* on a fine-grained token.
+A classic token needs `repo` and `read:project`; a fine-grained token needs *Issues: read* and organization *Projects: read*.
 
 ## Using it
 
@@ -60,30 +60,19 @@ Add rules: a label or field, *is* or *is not*, and a value. Free-text fields, li
 
 Turn on **My cards** to keep your cards in the toolbar: grouped by status, longest held first, with the same tags as the board. The number on the icon is how many cards you have in your first status, refreshed every 5 minutes. With *Who worked on it*, it lists and counts the open cards you worked on instead (you always count, even if you are not on the watch list). The popup shows the last result at once, then refreshes.
 
-### Fix in image
+### Fix status
 
-<img align="right" src="docs/screenshots/fix-in-image-board.png" alt="Todo and In progress cards with Fix in image chips: In oss-develop, In ee-develop, In OSS QA-PR image, In EE QA-PR image" width="360">
+Turn on **Fix status** and pick the statuses to check, for example *Waiting for verification*. Cards in those statuses get a chip from the pull requests GitHub lists as closing the issue (*Development* in the issue's sidebar):
 
-On cards in the statuses you pick, a chip names each image that already holds the fix. No chip means the fix is in none of them yet. Hover a chip for the commits. The statuses are values of the field set under **Who's on it**, in either mode.
+| Closing pull requests | Chip |
+|---|---|
+| All merged | `Fix merged #431`, green. Another repository shows its name (`core#829`); a branch other than the default shows too (`into release-1.4`). |
+| Some merged, some open | `1 of 2 fixes merged`, amber |
+| Only open | `Fix PR open #433` (or *draft*), blue |
+| Only closed without merging | `Fix PR closed, not merged #391`, grey |
+| None | `No linked PR`, dashed. You can turn this one off. |
 
-The extension asks GitHub Actions, never a container registry:
-
-- **Branch image.** The image is the newest run of the workflow on that branch whose job succeeded. A run whose tests failed and skipped publishing does not count. The fix is in when that commit contains the closing pull request's merge commit.
-- **Pull request image.** Holds the fix when the job succeeded on the pull request's latest commit. While the pull request is open its image is checked; once it is merged, the branch images are.
-- **Takes code from another repository.** For an image built on top of another repository's package, like an enterprise build that pulls the open source snapshot. That repository's code is the package job's newest success before the image started building. This is an estimate from run times, and the chip's hover says so.
-
-Example rows for a project with `build.yml` publishing on `develop` and `pull-request.yml` publishing PR images:
-
-| Name | Kind | Repository | Workflow file | Job | Branch |
-|---|---|---|---|---|---|
-| develop | Branch image | acme-labs/app | build.yml | Publish Docker | develop |
-| PR image | Pull request image | acme-labs/app | pull-request.yml | PR docker image | |
-
-A job called from a reusable workflow counts with all its parts (`Publish Docker / Build`, `Publish Docker / Push`).
-
-<br clear="right">
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/fix-in-image-settings-dark.png"><img src="docs/screenshots/fix-in-image-settings-light.png" alt="Fix in image settings: statuses to check and one row per image" width="640"></picture>
+Hover a chip for each pull request, its branch, merge date and merge commit. A closed attempt is ignored once another pull request is merged or open. Merged is all it says: it never claims an image or test environment holds the fix. The statuses are values of the field set under **Who's on it**.
 
 ### All settings
 
@@ -95,7 +84,7 @@ A job called from a reusable workflow counts with all its parts (`Publish Docker
 | **My cards** | Nothing to set. Off: no popup, no number, and the icon opens the settings. | off |
 | **Card colours** | Rules, as above. | on, no rules |
 | **Copy link** | Nothing to set. | on |
-| **Fix in image** | The statuses to check, for example *Waiting for verification*, and one row per image: the repository, workflow file and job that publishes it. A *branch image* also has a branch, for example `develop`. A *pull request image* is built from each pull request. A branch image can also take code from another repository's published package. | off |
+| **Fix status** | The statuses to check, and whether to show *No linked PR*. | off, No linked PR shown |
 
 Most boxes offer a dropdown of what your board uses, so you pick instead of type. Statuses must be values your board has.
 
@@ -121,8 +110,7 @@ A small note in the bottom-right corner of the board tells you when something is
 | No badges, no note | Reload the board. Check that the extension and the **Who's on it** switch are on. |
 | *Who worked on it*: no badge on a card | None of the people you watch earned points on it. Labels and other fields earn none by default; change that under **Points**. |
 | *Who worked on it*: a person you expected is missing | Check their GitHub login under **People to watch**. Moving a card counts only between the columns of the view you are on (without a view in the link, the last view you opened, or the board's Status), and only when those columns come from Status or an issue field. |
-| *Fix in image: develop: ...* | GitHub refused to answer about that image. Usually the token cannot read that repository's Actions, or the workflow file name is wrong. |
-| No Fix in image chip where you expect one | The image does not hold the fix yet, or no run in the last 20 on that branch published it. Check the job name matches the one on the run page. |
+| *Fix status*: no chip on a card | The card is not in one of the statuses under **Fix status**, or *No linked PR* is turned off and no pull request closes it. A pull request counts only when it is linked to close the issue, for example with `Closes #123` in its description. |
 
 ## Updating
 
@@ -143,8 +131,8 @@ What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 - *Who set the status*: the latest change of your status field gives the status, and the badge goes to the last person who set it. Changes made by bots, like a board's own "item added" workflow, never get a badge.
 - *Who worked on it*: it also reads each issue's last 100 actions of the kinds that earn points (comments, assigning and unassigning, closing and reopening, labels) and who opened it, if that earns points. Moves come from the same field history as the status. Which field makes the columns is asked once per board view and kept for 10 minutes; My cards uses the last view you opened.
-- *Fix in image*: the pull requests that close each issue come with the same requests. Then GitHub Actions is asked only about cards in its statuses. The newest image is asked again after 5 minutes, a building PR image after 2. Finished runs and commit comparisons never change, so they are kept until the browser closes.
-- With the **Who's on it** switch off, none of this is asked. With badges, card colours and Fix in image all off, the board asks nothing at all.
+- *Fix status*: the pull requests that close each issue (up to 10) come with the same requests, so it adds none.
+- With the **Who's on it** switch off, none of this is asked. With badges, card colours and Fix status all off, the board asks nothing at all.
 
 **How it saves requests.** It draws what it already knows at once, then refreshes. Answers are reused for 2 minutes and kept until the browser closes, for up to 30 minutes, so a reload draws straight away. A hidden board tab asks for nothing until you come back to it. The settings dropdowns read the board once and keep it for 10 minutes.
 
@@ -162,7 +150,7 @@ The token stays in your browser and goes only to `api.github.com`. No analytics,
 manifest.json                   single source manifest; the Firefox one is generated at build time
 src/
   background/service-worker.js  every GitHub call, caching, My cards and the icon number
-  content/board-badges.{js,css} badges, card colours, Fix in image chips and copy buttons on the board
+  content/board-badges.{js,css} badges, card colours and copy buttons on the board
   popup/                        the My cards popup
   options/                      the settings page
   shared/defaults.js            default settings, used everywhere

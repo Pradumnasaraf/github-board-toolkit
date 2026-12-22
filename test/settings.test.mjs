@@ -90,9 +90,9 @@ describe("settings defaults", () => {
     assert.deepEqual(plain((await context.getSettings()).watch), []);
   });
 
-  test("every feature but My cards and Fix in image is on by default", async () => {
+  test("every feature but My cards and Fix status is on by default", async () => {
     const { context } = loadServiceWorker({ storage: {} });
-    assert.deepEqual(plain((await context.getSettings()).features), { badges: true, cards: false, copy: true, images: false });
+    assert.deepEqual(plain((await context.getSettings()).features), { badges: true, cards: false, copy: true, fix: false });
   });
 
   test("Card colours off clears every rule, old Customer and P0 settings included", async () => {
@@ -107,7 +107,7 @@ describe("settings defaults", () => {
 
   test("badges, My cards and the copy button can be switched off", async () => {
     const { context } = loadServiceWorker({ storage: { badgesOn: false, cardsOn: false, copyOn: false } });
-    assert.deepEqual(plain((await context.getSettings()).features), { badges: false, cards: false, copy: false, images: false });
+    assert.deepEqual(plain((await context.getSettings()).features), { badges: false, cards: false, copy: false, fix: false });
   });
 
 });

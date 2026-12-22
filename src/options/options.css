@@ -445,6 +445,7 @@ input:focus, textarea:focus, select:focus, .tags:focus-within { border-color: va
 .points-row input { width: 16px; height: 16px; margin: 0; accent-color: var(--brand); cursor: pointer; }
 .points-row input:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 50%; }
 .check.recent { margin-top: 12px; }
+.check.fix-no-pr { margin-top: 12px; }
 @media (max-width: 560px) { .points-head, .points-row { grid-template-columns: minmax(0, 1fr) repeat(3, 66px); } }
 
 /* Connected card ---------------------------------------------------------------------------- */
@@ -528,8 +529,7 @@ input:focus, textarea:focus, select:focus, .tags:focus-within { border-color: va
 .sk-stack .sk-dot { width: 13px; height: 13px; border: 1.5px solid var(--surface); }
 .sk-stack .sk-dot + .sk-dot { margin-left: -8px; }
 .sk-tag { padding: 0 7px; border: 1px solid var(--sk-tag); color: var(--sk-tag); background: color-mix(in srgb, var(--sk-tag) 12%, transparent); }
-.sk-image { --sk-tag: var(--green); }
-.sk-image::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--sk-tag); }
+.sk-fix { --sk-tag: var(--green); }
 .sk-toolbar { position: relative; width: 26px; height: 26px; flex: none; }
 .sk-icon { display: block; width: 22px; height: 22px; border-radius: 6px; background: var(--brand); }
 .sk-count {
@@ -550,31 +550,3 @@ input:focus, textarea:focus, select:focus, .tags:focus-within { border-color: va
 .sk-row + .sk-row { margin-top: 6px; }
 .sk-row .sk-title { flex: 1; margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .sketch, .account { transition: none; animation: none; } }
-/* Fix in image: one block per image. A name and kind, then where it is built. */
-.images { display: grid; gap: 12px; }
-.images:empty + .add { margin-top: 0; }
-.image {
-  display: grid;
-  gap: 8px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-  animation: rise 0.3s var(--ease) both;
-}
-.image:last-child { padding-bottom: 0; border-bottom: 0; }
-.image-top { display: grid; grid-template-columns: minmax(0, 1fr) 180px 28px; gap: 10px; align-items: center; }
-.image-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 10px; }
-.image-grid label { display: grid; gap: 4px; min-width: 0; }
-.image input[type="text"] { min-width: 0; }
-.image .mini { color: var(--text-3); font-size: 11.5px; font-weight: 600; }
-.image.pr .i-branch-box, .image.pr .i-from { display: none; }
-.image.invalid input:placeholder-shown:not(.i-name):not([class^="i-from"]) { border-color: var(--red); }
-.i-from summary { cursor: pointer; color: var(--text-2); font-size: 12.5px; font-weight: 600; }
-.i-from summary:hover { color: var(--text); }
-.i-from summary:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
-.i-from[open] summary { margin-bottom: 6px; }
-.i-from .help { margin: 0 0 8px; }
-@media (max-width: 560px) {
-  .image-top { grid-template-columns: minmax(0, 1fr) 28px; }
-  .image-top .i-kind { grid-column: 1; }
-  .image-top .icon-x { grid-column: 2; grid-row: 1; }
-}

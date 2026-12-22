@@ -7,7 +7,7 @@ const KEYS = [
   "token", "field", "statuses", "project", "projectUrl", "hiddenRepos", "basketExtra", "basketFilter", "names",
   "highlights", ...QGT_LEGACY_KEYS,
   "badgesOn", "cardsOn", "coloursOn", "copyOn", "track", "watch", "activityWeights", "activityRecent", "others",
-  "imagesOn", "imageStatuses", "images",
+  "fixOn", "fixStatuses", "fixNoPr",
 ];
 const PEOPLE_COLORS = ["#38bdf8", "#f472b6", "#a78bfa", "#fb923c", "#2dd4bf", "#facc15", "#4ade80"];
 
@@ -29,8 +29,7 @@ const ui = {
   cardsOn: $("cards-on"),
   coloursOn: $("colours-on"),
   copyOn: $("copy-on"),
-  imagesOn: $("images-on"),
-  images: $("images"),
+  fixOn: $("fix-on"),
   tokenResult: $("token-result"),
   saveResult: $("save-result"),
 };
@@ -118,9 +117,10 @@ const statusTags = tagInput($("status-tags"), $("status-input"), {
   onReject: (bad) => say($("status-note"), bad.length ? `"${bad[0]}" is not a ${ui.field.value.trim() || DEFAULTS.field} value. Pick one from the list.` : "", false),
   isBad: (v) => (statusChoices().length && !matchChoice(v, statusChoices()) ? `Not a ${ui.field.value.trim() || DEFAULTS.field} value on your board.` : ""),
 });
-const imageStatusTags = tagInput($("image-status-tags"), $("image-status-input"), {
+// Fix status takes values of the same field, checked the same way.
+const fixStatusTags = tagInput($("fix-status-tags"), $("fix-status-input"), {
   accept: (v) => matchChoice(v, statusChoices()),
-  onReject: (bad) => say($("image-status-note"), bad.length ? `"${bad[0]}" is not a ${ui.field.value.trim() || DEFAULTS.field} value. Pick one from the list.` : "", false),
+  onReject: (bad) => say($("fix-status-note"), bad.length ? `"${bad[0]}" is not a ${ui.field.value.trim() || DEFAULTS.field} value. Pick one from the list.` : "", false),
   isBad: (v) => (statusChoices().length && !matchChoice(v, statusChoices()) ? `Not a ${ui.field.value.trim() || DEFAULTS.field} value on your board.` : ""),
 });
 // Repositories show as short names; a pasted "owner/repo" or repository URL is shortened too.
@@ -242,7 +242,7 @@ const fullRepo = (repo, org) => (repo.includes("/") ? repo : `${org}/${repo}`);
 // locked: dimmed, not clickable or focusable, and Save asks nothing of it. The field and statuses serve
 // both badges and My cards, so they stay open while either is on.
 
-const SWITCHES = ["badgesOn", "cardsOn", "coloursOn", "copyOn", "imagesOn"];
+const SWITCHES = ["badgesOn", "cardsOn", "coloursOn", "copyOn", "fixOn"];
 const isOn = (...keys) => keys.some((k) => ui[k].checked);
 
 function syncFeatures() {
@@ -288,7 +288,7 @@ function updateTriggerLine() {
 ui.field.addEventListener("input", () => {
   updateTriggerLine();
   statusTags.refresh();
-  imageStatusTags.refresh();
+  fixStatusTags.refresh();
 });
 new MutationObserver(updateTriggerLine).observe($("status-tags"), { childList: true });
 
@@ -490,57 +490,6 @@ function serializeRules() {
 
 $("add-rule").addEventListener("click", () => addRuleRow().querySelector(".r-target").focus());
 
-// --- Fix in image: one block per image ---------------------------------------------------------------
-// Stored as [{ name, kind, repo, workflow, job, branch, fromRepo, fromWorkflow, fromJob }].
-
-const IMAGE_FIELDS = ["name", "repo", "workflow", "job", "branch", "fromRepo", "fromWorkflow", "fromJob"];
-const imageClass = (k) => `.i-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`; // fromRepo -> .i-from-repo
-
-function addImageRow(image = {}) {
-  const row = $("image-tpl").content.firstElementChild.cloneNode(true);
-  for (const k of IMAGE_FIELDS) row.querySelector(imageClass(k)).value = typeof image[k] === "string" ? image[k] : "";
-  const kind = row.querySelector(".i-kind");
-  kind.value = image.kind === "pr" ? "pr" : "branch";
-  const sync = () => row.classList.toggle("pr", kind.value === "pr");
-  kind.addEventListener("change", sync);
-  // A filled "takes code from" part starts open, so it is not hidden away.
-  row.querySelector(".i-from").open = Boolean(image.fromRepo || image.fromWorkflow || image.fromJob);
-  row.addEventListener("input", () => row.classList.remove("invalid"));
-  row.querySelector(".icon-x").addEventListener("click", () => row.remove());
-  ui.images.append(row);
-  sync();
-  return row;
-}
-
-function readImageRow(row) {
-  const out = { kind: row.querySelector(".i-kind").value };
-  for (const k of IMAGE_FIELDS) out[k] = row.querySelector(imageClass(k)).value.trim();
-  out.repo = out.repo.replace(/^https?:\/\/github\.com\//, "").replace(/\/+$/, "");
-  out.fromRepo = out.fromRepo.replace(/^https?:\/\/github\.com\//, "").replace(/\/+$/, "");
-  out.workflow = out.workflow.replace(/^.*\.github\/workflows\//, "");
-  out.fromWorkflow = out.fromWorkflow.replace(/^.*\.github\/workflows\//, "");
-  if (out.kind === "pr") Object.assign(out, { branch: "", fromRepo: "", fromWorkflow: "", fromJob: "" });
-  return out;
-}
-
-// A row counts as finished with a repository (owner/name), a workflow and a job, plus a branch for a
-// branch image. Rows with nothing typed are dropped on Save.
-function imageRowProblem(img) {
-  if (!IMAGE_FIELDS.some((k) => img[k])) return "";
-  if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(img.repo)) return "Use owner/name for the repository.";
-  if (!img.workflow || !img.job) return "Add the workflow file and the job.";
-  if (img.kind === "branch" && !img.branch) return "Add the branch.";
-  const from = [img.fromRepo, img.fromWorkflow, img.fromJob];
-  if (from.some(Boolean) && !(from.every(Boolean) && /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(img.fromRepo))) return "Finish the other repository, or clear it.";
-  return "";
-}
-
-function serializeImages() {
-  return [...ui.images.querySelectorAll(".image")].map(readImageRow).filter((img) => IMAGE_FIELDS.some((k) => img[k]));
-}
-
-$("add-image").addEventListener("click", () => addImageRow().querySelector(".i-name").focus());
-
 // --- Dropdowns: names and values the board uses, so they are picked instead of typed ----------------
 // Any input with data-options="<kind>" gets a dropdown. One list element is reused for all of them.
 
@@ -560,7 +509,7 @@ function loadBoard() {
     boardState = res?.error ? "error" : res && (res.labels?.length || Object.keys(res.fields || {}).length || res.boardStatus) ? "ready" : "empty";
     ui.rules.querySelectorAll(".rule").forEach((row) => row.refreshRule?.());
     statusTags.refresh();
-    imageStatusTags.refresh();
+    fixStatusTags.refresh();
     adoptProjectUrl();
     if (openBox) render();
   });
@@ -583,7 +532,6 @@ const OPTIONS = {
   status: () => statusValuesOf(ui.field.value || DEFAULTS.field),
   label: () => board.labels,
   repo: () => board.repos.map((r) => shortRepo(r, projectOwner())),
-  fullrepo: () => board.repos,
   login: () => board.logins,
   // A rule's first box: labels or any field. Its value box then lists only what that choice holds.
   target: () => ["Label", ...Object.keys(board.fields).sort()],
@@ -823,10 +771,7 @@ function updateSketches() {
       return [sketchCard({ line: [t], border: r.color })];
     },
     copy: () => [sketchCard({ copy: true })],
-    images: () => {
-      const name = ui.images.querySelector(".i-name")?.value.trim() || "develop";
-      return [sketchCard({ line: [el("span", "sk-tag sk-image", `In ${name}`)] })];
-    },
+    fix: () => [sketchCard({ line: [el("span", "sk-tag sk-fix", "Fix merged #31")] })],
     cards: () => {
       const icon = el("div", "sk-toolbar");
       icon.append(el("span", "sk-icon"), el("span", "sk-count", "3"));
@@ -839,7 +784,7 @@ function updateSketches() {
       return [icon, pop];
     },
   };
-  const switches = { badges: "badgesOn", colours: "coloursOn", copy: "copyOn", cards: "cardsOn", images: "imagesOn" };
+  const switches = { badges: "badgesOn", colours: "coloursOn", copy: "copyOn", cards: "cardsOn", fix: "fixOn" };
   for (const [key, make] of Object.entries(sketches)) {
     const fig = $(`sketch-${key}`);
     fig.replaceChildren(...make());
@@ -881,11 +826,8 @@ function fill(s) {
     if (rule && typeof rule === "object") addRuleRow(rule);
   }
   updateTriggerLine();
-  imageStatusTags.set(splitList(s.imageStatuses ?? DEFAULTS.imageStatuses));
-  ui.images.replaceChildren();
-  for (const image of Array.isArray(s.images) ? s.images : DEFAULTS.images) {
-    if (image && typeof image === "object") addImageRow(image);
-  }
+  fixStatusTags.set(splitList(s.fixStatuses ?? DEFAULTS.fixStatuses));
+  $("fix-no-pr").checked = (s.fixNoPr ?? DEFAULTS.fixNoPr) === true;
   for (const k of SWITCHES) ui[k].checked = s[k] ?? DEFAULTS[k];
   syncFeatures();
   updateSketches();
@@ -896,7 +838,7 @@ $("save").addEventListener("click", async () => {
   const p = project();
   const org = p?.owner || "";
   const number = p ? String(p.number) : "";
-  const needsBoard = isOn("badgesOn", "cardsOn", "coloursOn", "imagesOn");
+  const needsBoard = isOn("badgesOn", "cardsOn", "coloursOn", "fixOn");
   if (needsBoard && !p) {
     ui.projectLink.focus();
     return say(ui.saveResult, ui.projectLink.value.trim() ? "That is not a project link. Copy it from the address bar of your project." : "Paste your project link.", false);
@@ -926,21 +868,10 @@ $("save").addEventListener("click", async () => {
     unfinished[0].querySelector(unfinished[0].querySelector(".r-target").value.trim() ? ".r-value" : ".r-target").focus();
     return say(ui.saveResult, "Finish or remove the rule in red.", false);
   }
-  const imageStatuses = imageStatusTags.get();
-  if (isOn("imagesOn")) {
-    const rows = [...ui.images.querySelectorAll(".image")];
-    const problems = rows.map((row) => imageRowProblem(readImageRow(row)));
-    rows.forEach((row, i) => row.classList.toggle("invalid", Boolean(problems[i])));
-    const bad = problems.findIndex(Boolean);
-    if (bad >= 0) {
-      rows[bad].querySelector(".i-repo").focus();
-      return say(ui.saveResult, `Image in red: ${problems[bad]}`, false);
-    }
-    if (!imageStatuses.length) {
-      $("image-status-input").focus();
-      return say(ui.saveResult, "Add a status for Fix in image, or turn it off.", false);
-    }
-    if (!serializeImages().length) return say(ui.saveResult, "Add an image for Fix in image, or turn it off.", false);
+  const fixStatuses = fixStatusTags.get();
+  if (isOn("fixOn") && !fixStatuses.length) {
+    $("fix-status-input").focus();
+    return say(ui.saveResult, "Add a status for Fix status, or turn it off.", false);
   }
 
   await api.storage.local.set({
@@ -958,8 +889,8 @@ $("save").addEventListener("click", async () => {
     activityRecent: $("recent").checked,
     names: serializePeople(),
     highlights: serializeRules(),
-    imageStatuses: imageStatuses.join(", "),
-    images: serializeImages(),
+    fixStatuses: fixStatuses.join(", "),
+    fixNoPr: $("fix-no-pr").checked,
     ...Object.fromEntries(SWITCHES.map((k) => [k, ui[k].checked])),
   });
   await api.storage.local.remove(["basketFilter", ...QGT_LEGACY_KEYS]);
