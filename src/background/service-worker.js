@@ -5,6 +5,10 @@ const api = typeof browser !== "undefined" && browser.runtime ? browser : chrome
 
 const GRAPHQL_URL = "https://api.github.com/graphql";
 const CARD_TTL_MS = 2 * 60 * 1000; // after this a card is asked again
+const PENDING_TTL_MS = 15 * 1000; // a pending answer (see latestChange) is asked again after this
+const PENDING_WINDOW_MS = 10 * 60 * 1000; // only for an issue changed this recently (see latestChange)
+const BASKET_FRESH_MS = 5 * 1000; // My cards does not ask again about an answer younger than this
+const RATE_PAUSE_MS = 60 * 1000; // after a rate limit with no reset time, nothing is asked for this long
 const CARD_KEEP_MS = 30 * 60 * 1000; // until this an old answer can still be drawn while a fresh one loads
 // My cards in "Who worked on it" reads every open card, so it reuses answers for longer.
 const ACTIVITY_BASKET_TTL_MS = 10 * 60 * 1000;
@@ -142,6 +146,9 @@ async function post(token, query, variables) {
           if (e.name === "AbortError") throw e;
           throw Object.assign(new Error("GitHub sent an answer that could not be read.", { cause: e }), { retry: true });
         }
+      } else if (res.status === 403) {
+        // A secondary rate limit is a 403 that only its message tells apart from a refused token.
+        json = await res.json().catch(() => null);
       }
       return { status: res.status, ok: res.ok, headers: res.headers, json };
     } catch (e) {
@@ -158,17 +165,35 @@ async function post(token, query, variables) {
   }
 }
 
+// After GitHub's rate limit is hit, nothing is asked until it resets, so scans do not keep failing.
+let pausedUntil = 0;
+const pauseText = () => `GitHub rate limit reached. Trying again at ${new Date(pausedUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`;
+
+function pause(resetSeconds) {
+  pausedUntil = Math.max(pausedUntil, resetSeconds > 0 ? resetSeconds * 1000 : Date.now() + RATE_PAUSE_MS);
+  return new Error(pauseText());
+}
+
 async function graphql(token, query, variables = {}) {
+  if (Date.now() < pausedUntil) throw new Error(pauseText());
   const res = await post(token, query, variables);
+  const header = (name) => res.headers?.get?.(name) ?? null;
   if (res.status === 401) {
     // The settings page shows it on the connected card while this token is the one saved. Only the
     // token's last characters are kept, to tell it apart from a newer one.
     api.storage.session?.set({ tokenRejected: token.slice(-6) });
     throw new Error("GitHub rejected the token (401). Replace it in the extension settings.");
   }
-  if (res.status === 403 || res.status === 429) throw new Error("GitHub rate limit reached. Try again in a few minutes.");
+  const spent = header("x-ratelimit-remaining") === "0";
+  const wait = Number(header("retry-after"));
+  if (res.status === 429 || (res.status === 403 && (spent || wait > 0 || /rate limit/i.test(String(res.json?.message))))) {
+    // A secondary limit says how long to wait; the hourly limit says when it resets. Otherwise a minute.
+    throw pause(wait > 0 ? Date.now() / 1000 + wait : spent ? Number(header("x-ratelimit-reset")) : 0);
+  }
+  if (res.status === 403) throw new Error("GitHub refused the request (403). If your organization uses SAML single sign-on, authorize the token for it.");
   if (!res.ok) throw new Error(`GitHub API responded with HTTP ${res.status}.`);
   const json = res.json || {};
+  if (json.errors?.some((e) => e.type === "RATE_LIMITED")) throw pause(spent ? Number(header("x-ratelimit-reset")) : 0);
   if (json.errors && !json.data) throw new Error(json.errors.map((e) => e.message).join("; "));
   return json.data || {};
 }
@@ -180,10 +205,11 @@ const FIELD_VALUES = `issueFieldValues(first: 30) { nodes {
   ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } }
   ... on IssueFieldTextValue { value field { ... on IssueFieldText { name } } }
 } }`;
-const TIMELINE = `timelineItems(last: 100, itemTypes: [ISSUE_FIELD_CHANGED_EVENT, ISSUE_FIELD_ADDED_EVENT, PROJECT_V2_ITEM_STATUS_CHANGED_EVENT]) { nodes {
+const TIMELINE = `timelineItems(last: 100, itemTypes: [ISSUE_FIELD_CHANGED_EVENT, ISSUE_FIELD_ADDED_EVENT, ISSUE_FIELD_REMOVED_EVENT, PROJECT_V2_ITEM_STATUS_CHANGED_EVENT]) { nodes {
   ... on ProjectV2ItemStatusChangedEvent { createdAt status actor { __typename login ... on User { name } } project { number owner { ... on Organization { login } ... on User { login } } } }
   ... on IssueFieldChangedEvent { createdAt newValue actor { __typename login ... on User { name } } issueField { ... on IssueFieldSingleSelect { name } } }
   ... on IssueFieldAddedEvent { createdAt value actor { __typename login ... on User { name } } issueField { ... on IssueFieldSingleSelect { name } } }
+  ... on IssueFieldRemovedEvent { __typename createdAt actor { __typename login ... on User { name } } issueField { ... on IssueFieldSingleSelect { name } } }
 } }`;
 
 // "Who worked on it" mode. Each kind of action is worth points, set in the settings: 0 (ignore),
@@ -233,7 +259,7 @@ ${types.map(([t]) => `  ... on ${t} { createdAt ${t === "IssueComment" ? "author
 // asked for too: GitHub can log a field's first value with the value left blank (see eventValue).
 function issueFields(rules = [], watch = [], weights = DEFAULTS.activityWeights, field = "") {
   const issueField = Boolean(field) && field.toLowerCase() !== "status";
-  return [rules.some((r) => r.target === "label") && LABELS, (issueField || rules.some((r) => r.target === "field")) && FIELD_VALUES, TIMELINE, watch.length && activityQuery(weights)].filter(Boolean).join("\n");
+  return [issueField && !watch.length && "updatedAt", rules.some((r) => r.target === "label") && LABELS, (issueField || rules.some((r) => r.target === "field")) && FIELD_VALUES, TIMELINE, watch.length && activityQuery(weights)].filter(Boolean).join("\n");
 }
 
 // Whether a timeline event changed the followed field: an issue field with that name, or the board's
@@ -250,11 +276,14 @@ function followedField(settings) {
   return String((settings.track === "activity" ? (settings.columns || settings).field : settings.field) || "");
 }
 
-// An issue field's value on the issue now, "" when it has none or it was not asked for.
+// An issue field's value on the issue now, "" when it has none or it was not asked for. "" is never
+// read as "cleared": GitHub can leave a list out of a large query, so clearing comes from its event.
 function currentValue(issue, name) {
   const v = (issue?.issueFieldValues?.nodes || []).find((x) => x?.field?.name?.toLowerCase() === String(name).toLowerCase());
   return v ? String(v.name ?? v.value ?? "").trim() : "";
 }
+
+const cleared = (e) => e?.__typename === "IssueFieldRemovedEvent";
 
 // The followed field's changes, oldest first. Mixed event types are not guaranteed to come back in
 // time order, so they are sorted.
@@ -262,10 +291,12 @@ function trackedEvents(nodes, settings) {
   return (nodes || []).filter((n) => isTracked(n, settings)).sort((x, y) => String(x.createdAt).localeCompare(String(y.createdAt)));
 }
 
-// The value an event set. GitHub can log a field's first value (IssueFieldAddedEvent) with the value
-// left blank. The latest change is what the issue holds now, so a blank latest event takes the current
-// value; an older blank one stays null, since the value it set is not known.
+// The value an event set: "" when it cleared the field. GitHub can log a field's first value
+// (IssueFieldAddedEvent) with the value left blank. The latest change is what the issue holds now, so
+// a blank latest event takes the current value; an older blank one stays null, since the value it set
+// is not known.
 function eventValue(e, last, current) {
+  if (cleared(e)) return "";
   return e.newValue ?? e.value ?? e.status ?? (e === last && current ? current : null);
 }
 
@@ -295,7 +326,7 @@ function participants(issue, settings, now = Date.now()) {
     if (!name) continue;
     if (isTracked(n, cols)) {
       const to = eventValue(n, moves[moves.length - 1], current);
-      note(n.actor, n.createdAt, to ? `moved it to ${to}` : "moved it", "move");
+      note(n.actor, n.createdAt, to ? `moved it to ${to}` : to === "" ? `cleared ${name}` : "moved it", "move");
     } else note(n.actor, n.createdAt, `changed ${name}`, "fields");
   }
   for (const n of issue?.activity?.nodes || []) {
@@ -322,11 +353,22 @@ function batchQuery(keys, fields = issueFields()) {
 // The latest change of the tracked field. Two kinds of events count:
 // - an issue field (like "QA Status") changed or set, when its name matches the setting;
 // - the board's own Status column changed, when the setting is "Status" and the event is on this board.
-// current: the field's value on the issue now, for a latest change GitHub logged blank (see eventValue).
-function latestChange(nodes, settings, current = "") {
+// current: the field's value on the issue now ("" when unknown). When the history disagrees with it
+// (the latest change logged another value, cleared the field, or nothing is logged), GitHub has the
+// value but has not logged the move yet: the answer is pending, with no person, and is asked again
+// soon. Only for an issue changed in the last 10 minutes (updatedAt), so an old mismatch is not asked
+// over and over. changedAt is when the latest change happened, so the board can tell an answer given
+// before a move it saw.
+function latestChange(nodes, settings, current = "", updatedAt = "") {
   const events = trackedEvents(nodes, settings);
   const last = events[events.length - 1];
+  const logged = last && (cleared(last) ? "" : (last.newValue ?? last.value ?? last.status ?? null));
+  if (current && (!last || (logged !== null && logged.toLowerCase() !== current.toLowerCase()))) {
+    return { status: current, login: null, ...(Date.now() - Date.parse(updatedAt || 0) < PENDING_WINDOW_MS ? { pending: true } : {}) };
+  }
   if (!last) return { status: null };
+  const changedAt = last.createdAt;
+  if (cleared(last)) return { status: null, changedAt };
   const value = (e) => eventValue(e, last, current);
   // The status is the latest change, whoever made it. The badge goes to the last person (not a bot,
   // like a board's own "item added" workflow) who set that same value. Only bots: no badge.
@@ -340,10 +382,10 @@ function latestChange(nodes, settings, current = "") {
       break;
     }
   }
-  if (!by) return { status, login: null };
+  if (!by) return { status, login: null, changedAt };
   // The first word of the GitHub profile name, for people the settings do not name.
   const name = String(by.actor?.name || "").trim().split(/\s+/)[0] || null;
-  return { status, login: by.actor?.login ?? "ghost", name, at: by.createdAt };
+  return { status, login: by.actor?.login ?? "ghost", name, at: by.createdAt, changedAt };
 }
 
 // Who set the status, plus a { text, color, value? } tag for each card colour rule that matches,
@@ -383,19 +425,30 @@ function summarize(issue, settings) {
     const partial = Boolean(activity && activity.totalCount > (activity.nodes || []).length);
     return { people: participants(issue, settings), ...(partial ? { partial } : {}), tags };
   }
-  return { ...latestChange(issue?.timelineItems?.nodes, settings, currentValue(issue, followedField(settings))), tags };
+  return { ...latestChange(issue?.timelineItems?.nodes, settings, currentValue(issue, followedField(settings)), issue?.updatedAt), tags };
 }
 
 // GitHub sometimes returns an empty timeline for an issue inside a large aliased query, with no error.
 // Small batches avoid most of it, and any empty answer is asked again on its own batch before it is trusted.
-async function fetchChanges(keys, settings) {
+// onAnswer(key, answer) gets each answer as it arrives, so the batches that came back are kept when
+// a later one fails. After a failure no more batches are sent, and that error is thrown at the end.
+async function fetchChanges(keys, settings, onAnswer) {
   const { token } = settings;
   const fields = issueFields(settings.rules, settings.watch, settings.weights, followedField(settings));
-  const out = {};
   const chunks = [];
   for (let i = 0; i < keys.length; i += BATCH) chunks.push(keys.slice(i, i + BATCH));
   const empty = [];
-  await runLimited(chunks, CONCURRENCY, async (chunk) => {
+  let failed = null;
+  // After a failure nothing more is sent: the next would most likely fail the same way.
+  const tryEach = (fn) => async (item) => {
+    if (failed) return;
+    try {
+      await fn(item);
+    } catch (e) {
+      failed ??= e;
+    }
+  };
+  await runLimited(chunks, CONCURRENCY, tryEach(async (chunk) => {
     const { query, variables } = batchQuery(chunk, fields);
     const data = await graphql(token, query, variables);
     chunk.forEach((k, j) => {
@@ -406,16 +459,16 @@ async function fetchChanges(keys, settings) {
       const act = issue?.activity;
       const actGap = Boolean(act && act.totalCount > 0 && !act.nodes?.length);
       const answered = !actGap && (issue?.timelineItems?.nodes?.length || (settings.watch?.length && act?.nodes?.length));
-      if (answered) out[k] = summarize(issue, settings);
+      if (answered) onAnswer(k, summarize(issue, settings));
       else empty.push(k);
     });
-  });
-  await runLimited(empty, CONCURRENCY, async (k) => {
+  }));
+  await runLimited(empty, CONCURRENCY, tryEach(async (k) => {
     const { query, variables } = batchQuery([k], fields);
     const data = await graphql(token, query, variables);
-    out[k] = summarize(data.i0?.issue, settings);
-  });
-  return out;
+    onAnswer(k, summarize(data.i0?.issue, settings));
+  }));
+  if (failed) throw failed;
 }
 
 async function runLimited(items, limit, fn) {
@@ -452,7 +505,8 @@ const cacheKey = (k, settings) => (settings.columns ? `${k}|${colsKey(settings)}
 // gen: the settings generation when the caller read the settings, so an answer that started before a
 // settings change is never cached. ttl: how old a cached answer may be.
 // fresh: keys asked again whatever the cache holds, because the card just changed on screen.
-async function lookupCards(keys, settings, { gen = generation, ttl = CARD_TTL_MS, fresh = [] } = {}) {
+// fetched: filled with the keys asked from GitHub this time (the rest came from the cache).
+async function lookupCards(keys, settings, { gen = generation, ttl = CARD_TTL_MS, fresh = [], fetched = new Set() } = {}) {
   await loadCardCache();
   const now = Date.now();
   pruneCardCache(now);
@@ -461,16 +515,23 @@ async function lookupCards(keys, settings, { gen = generation, ttl = CARD_TTL_MS
   for (const k of new Set(keys)) {
     if (!isKey(k)) continue;
     const c = cardCache.get(cacheKey(k, settings));
-    if (c && now - c.ts < ttl && !fresh.includes(k)) result[k] = c;
+    if (c && now - c.ts < (c.pending ? Math.min(ttl, PENDING_TTL_MS) : ttl) && !fresh.includes(k)) result[k] = c;
     else missing.push(k);
   }
-  const answers = await fetchChanges(missing, settings);
-  for (const [k, v] of Object.entries(answers)) {
+  const keep = (k, v) => {
+    fetched.add(k);
     const entry = { ts: now, ...v };
     if (gen === generation) cardCache.set(cacheKey(k, settings), entry);
     result[k] = entry;
+  };
+  try {
+    await fetchChanges(missing, settings, keep);
+  } catch (e) {
+    // What did arrive is cached and still drawn; the error says why the rest is missing.
+    throw Object.assign(e, { partial: result });
+  } finally {
+    if (fetched.size && gen === generation) saveCardCache();
   }
-  if (missing.length && gen === generation) saveCardCache();
   return result;
 }
 
@@ -554,7 +615,7 @@ function colsKey(settings) {
 // What the board needs besides the per-card answers, to draw them.
 function boardView(settings) {
   return {
-    statuses: settings.statuses, names: settings.names, features: settings.features, track: settings.track,
+    statuses: settings.statuses, field: settings.field, names: settings.names, features: settings.features, track: settings.track,
     ...(settings.track === "activity" ? { weights: settings.weights, recent: settings.recent } : {}),
     ...(settings.others !== "show" && settings.me ? { others: settings.others, me: settings.me } : {}),
   };
@@ -569,7 +630,8 @@ async function withMe(settings, ask = true) {
   return me ? { ...settings, me } : settings;
 }
 
-async function lookup(keys, view, fresh = []) {
+// columns: the board asks for the field its columns come from (see staleCards in the board script).
+async function lookup(keys, view, fresh = [], columns = false) {
   const gen = generation;
   let settings = await getSettings();
   if (!settings.token) return { error: "no-token" };
@@ -580,9 +642,13 @@ async function lookup(keys, view, fresh = []) {
   try {
     if (settings.watch.length) settings = await withColumns(settings, view);
     if (settings.features.badges) settings = await withMe(settings);
-    return { result: await lookupCards(keys, settings, { gen, fresh }), ...boardView(settings) };
+    // Only when the board asks: the field the view's columns come from, cached per view. It is not
+    // asked otherwise, and when it cannot be read the board goes on without it.
+    const page = columns && settings.features.badges && settings.track !== "activity" ? pageView(view) : null;
+    const by = page ? (await columnsOf(settings, page).catch(() => null))?.field : undefined;
+    return { result: await lookupCards(keys, settings, { gen, fresh }), ...boardView(settings), ...(by ? { columns: by } : {}) };
   } catch (e) {
-    return { error: String(e.message || e), result: {}, ...boardView(settings) };
+    return { error: String(e.message || e), result: e.partial || {}, ...boardView(settings) };
   }
 }
 
@@ -643,6 +709,12 @@ async function projectItems(settings, q, query = ITEMS_QUERY) {
   }
 }
 
+// Answers My cards already asked again ("key|status|changedAt"): when the fresh one still disagrees
+// with the board (a renamed option, a status logged under another name), it is not asked again on
+// every build, even after the board refreshed it.
+const basketRechecked = new Set();
+const answerId = (k, a) => `${k}|${a.status}|${a.changedAt}`;
+
 async function buildBasket() {
   const gen = generation;
   const settings = await getSettings();
@@ -655,7 +727,24 @@ async function buildBasket() {
   const q = `${settings.basketFilter} ${fieldSlug(settings.field)}:${settings.statuses.map(quote).join(",")}`.trim();
   const { items, url } = await projectItems(settings, q);
   const keys = items.map((it) => `${it.repository.nameWithOwner}#${it.number}`);
-  const who = await lookupCards(keys, settings, { gen });
+  const fetched = new Set();
+  let who = await lookupCards(keys, settings, { gen, fetched });
+  // The board says each of these cards is in one of your statuses. An answer from the cache that says
+  // otherwise was given before GitHub logged a move: only those are asked again. One just fetched is
+  // as fresh as it gets, so it is not asked twice.
+  const wanted = new Set(settings.statuses.map((x) => x.toLowerCase()));
+  // No status at all on the board's own Status means nothing was ever logged, so asking again changes
+  // nothing; on an issue field it means the value was not set yet when the answer was given.
+  const blankCounts = settings.field.toLowerCase() !== "status";
+  // An answer only seconds old (the board just asked) is as fresh as asking again would be.
+  const stale = keys.filter((k) => who[k] && !fetched.has(k) && Date.now() - who[k].ts >= BASKET_FRESH_MS && !basketRechecked.has(answerId(k, who[k]))
+    && (who[k].pending || ((who[k].status || blankCounts) && !wanted.has(String(who[k].status).toLowerCase()))));
+  if (stale.length) {
+    const again = await lookupCards(stale, settings, { gen, fresh: stale });
+    if (basketRechecked.size > 5000) basketRechecked.clear();
+    for (const [k, v] of Object.entries(again)) basketRechecked.add(answerId(k, v));
+    who = { ...who, ...again };
+  }
   const groups = settings.statuses.map((status) => ({ status, items: [] }));
   items.forEach((it, i) => {
     const w = who[keys[i]];
@@ -820,7 +909,7 @@ api.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg?.type === "lookup") {
     const keys = Array.isArray(msg.keys) ? msg.keys.slice(0, 1000) : [];
     const fresh = Array.isArray(msg.fresh) ? msg.fresh.filter((k) => keys.includes(k)).slice(0, MAX_FRESH) : [];
-    lookup(keys, msg.view, fresh).then(reply);
+    lookup(keys, msg.view, fresh, msg.columns === true).then(reply);
   }
   else if (msg?.type === "lookupCached") lookupCached(Array.isArray(msg.keys) ? msg.keys.slice(0, 1000) : [], msg.view).then(reply);
   else if (msg?.type === "basket") basket(msg.force === true).then(reply);

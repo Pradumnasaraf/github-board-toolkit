@@ -15,7 +15,7 @@ describe("who set the status", () => {
         event("Stage", "Done", "carol", "2026-12-03T10:00:00Z"),
       ],
     });
-    assert.deepEqual(summarize(i), { status: "In progress", login: "bob", name: null, at: "2026-12-02T10:00:00Z", tags: [] });
+    assert.deepEqual(summarize(i), { status: "In progress", login: "bob", name: null, at: "2026-12-02T10:00:00Z", changedAt: "2026-12-02T10:00:00Z", tags: [] });
   });
 
   test("a first value set through IssueFieldAddedEvent counts", () => {
@@ -33,7 +33,7 @@ describe("who set the status", () => {
       events: [event("QA Status", null, "alice", "2026-12-29T06:27:16Z", "added")],
       fields: { "QA Status": "In progress" },
     });
-    assert.deepEqual(summarize(i), { status: "In progress", login: "alice", name: null, at: "2026-12-29T06:27:16Z", tags: [] });
+    assert.deepEqual(summarize(i), { status: "In progress", login: "alice", name: null, at: "2026-12-29T06:27:16Z", changedAt: "2026-12-29T06:27:16Z", tags: [] });
   });
 
   test("a blank event that is not the latest stays blank", () => {
@@ -50,6 +50,34 @@ describe("who set the status", () => {
   test("following an issue field asks for the current values", () => {
     assert.match(context.issueFields([], [], undefined, "QA Status"), /issueFieldValues/);
     assert.doesNotMatch(context.issueFields([], [], undefined, "Status"), /issueFieldValues/);
+  });
+
+  test("a current value the history does not show yet is pending, with no person", () => {
+    const recent = new Date().toISOString();
+    const moved = { ...issue({ events: [event("QA Status", "Todo", "alice", "2026-12-01T10:00:00Z")], fields: { "QA Status": "In progress" } }), updatedAt: recent };
+    assert.deepEqual(summarize(moved), { status: "In progress", login: null, pending: true, tags: [] });
+    const none = { ...issue({ fields: { "QA Status": "In progress" } }), updatedAt: recent };
+    assert.deepEqual(summarize(none), { status: "In progress", login: null, pending: true, tags: [] });
+  });
+
+  test("an old mismatch is not pending, so it is not asked over and over", () => {
+    const i = { ...issue({ events: [event("QA Status", "Todo", "alice", "2026-12-01T10:00:00Z")], fields: { "QA Status": "In progress" } }), updatedAt: "2026-12-01T11:00:00Z" };
+    assert.deepEqual(summarize(i), { status: "In progress", login: null, tags: [] });
+  });
+
+  test("a cleared field has no status and no person", () => {
+    const i = issue({
+      events: [
+        event("QA Status", "In progress", "alice", "2026-12-01T10:00:00Z"),
+        { __typename: "IssueFieldRemovedEvent", createdAt: "2026-12-02T10:00:00Z", actor: { login: "bob" }, issueField: { name: "QA Status" } },
+      ],
+    });
+    assert.deepEqual(summarize(i), { status: null, changedAt: "2026-12-02T10:00:00Z", tags: [] });
+  });
+
+  test("a missing current value is never read as cleared", () => {
+    const i = issue({ events: [event("QA Status", "In progress", "alice", "2026-12-01T10:00:00Z")], fields: { Customer: { text: "Globex" } } });
+    assert.equal(summarize(i).login, "alice");
   });
 
   test("no event for the field means no status", () => {
@@ -90,7 +118,7 @@ describe("changes made by bots", () => {
 
   test("a status only a bot set gives no badge person", () => {
     const i = issue({ events: [moved("Inbox", "github-project-automation", "2026-12-08T07:49:07Z", "Bot")] });
-    assert.deepEqual(summarize(i, onBoard), { status: "Inbox", login: null, tags: [] });
+    assert.deepEqual(summarize(i, onBoard), { status: "Inbox", login: null, changedAt: "2026-12-08T07:49:07Z", tags: [] });
   });
 
   test("the badge goes to the last person who set the current status", () => {
@@ -107,7 +135,7 @@ describe("changes made by bots", () => {
 
   test("a bot moving the card on keeps the new status, without the earlier person", () => {
     const i = issue({ events: [moved("In progress", "samlee", "2026-12-02T10:00:00Z"), moved("Done", "github-project-automation", "2026-12-03T10:00:00Z", "Bot")] });
-    assert.deepEqual(summarize(i, onBoard), { status: "Done", login: null, tags: [] });
+    assert.deepEqual(summarize(i, onBoard), { status: "Done", login: null, changedAt: "2026-12-03T10:00:00Z", tags: [] });
   });
 
   test("the query asks GitHub who is a bot", () => {
@@ -359,6 +387,12 @@ describe("Points", () => {
     assert.deepEqual(got, [["alexk", "moved it to Done"], ["samlee", "moved it"]]);
   });
 
+  test("clearing the columns' field counts as a move and says so", () => {
+    const i = issue({ events: [{ __typename: "IssueFieldRemovedEvent", createdAt: "2026-12-03T00:00:00Z", actor: { login: "alexk" }, issueField: { name: "Stage" } }] });
+    const [p] = JSON.parse(JSON.stringify(context.participants(i, { field: "Stage", watch: ["alexk"], weights: W })));
+    assert.deepEqual([p.did, p.what], [{ move: 1 }, "cleared Stage"]);
+  });
+
   test("Who worked on it asks for the current value of the columns' issue field", () => {
     const q = (field) => context.issueFields([], ["alexk"], W, context.followedField({ track: "activity", columns: { field }, field: "QA Status" }));
     assert.match(q("Stage"), /issueFieldValues/);
@@ -405,7 +439,7 @@ describe("Who set the status: only the latest run counts", () => {
 
   test("someone who set the value before it moved away is not credited when a bot sets it back", () => {
     const i = issue({ events: [set("In progress", "samlee", "2026-12-01T00:00:00Z"), set("Done", "alexk", "2026-12-02T00:00:00Z"), set("In progress", "release-bot", "2026-12-03T00:00:00Z", "Bot")] });
-    assert.deepEqual(summarize(i), { status: "In progress", login: null, tags: [] });
+    assert.deepEqual(summarize(i), { status: "In progress", login: null, changedAt: "2026-12-03T00:00:00Z", tags: [] });
   });
 
   test("bots changing an issue field are skipped too", () => {

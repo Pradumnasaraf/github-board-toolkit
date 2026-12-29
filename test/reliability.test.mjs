@@ -189,3 +189,133 @@ describe("settings dropdowns", () => {
     assert.equal((await send({ type: "suggestions" })).url, url);
   });
 });
+
+describe("rate limits and failed batches", () => {
+  const limited = (headers) => ({ ok: false, status: 403, headers: { get: (h) => headers[h.toLowerCase()] ?? null }, json: async () => ({}) });
+
+  test("a rate limit pauses every call until GitHub's reset time", async () => {
+    let calls = 0;
+    const reset = String(Math.floor(Date.now() / 1000) + 600);
+    const fetch = async () => {
+      calls++;
+      return limited({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset });
+    };
+    const { send } = loadServiceWorker({ storage, fetch });
+    assert.match((await send({ type: "lookup", keys: ["acme/web#1"] })).error, /rate limit reached\. Trying again at/);
+    assert.match((await send({ type: "lookup", keys: ["acme/web#1"], fresh: ["acme/web#1"] })).error, /rate limit/);
+    assert.equal(calls, 1);
+  });
+
+  test("a rate limit GitHub reports inside the answer pauses too", async () => {
+    let calls = 0;
+    const fetch = async () => {
+      calls++;
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ errors: [{ type: "RATE_LIMITED", message: "API rate limit exceeded" }] }) };
+    };
+    const { send } = loadServiceWorker({ storage, fetch });
+    assert.match((await send({ type: "lookup", keys: ["acme/web#1"] })).error, /rate limit/);
+    await send({ type: "lookup", keys: ["acme/web#1"] });
+    assert.equal(calls, 1);
+  });
+
+  test("a 403 that is not a rate limit says so, and pauses nothing", async () => {
+    let calls = 0;
+    const fetch = async () => (++calls === 1 ? limited({}) : ok(card()));
+    const { send } = loadServiceWorker({ storage, fetch });
+    assert.match((await send({ type: "lookup", keys: ["acme/web#1"] })).error, /refused the request \(403\).*single sign-on/);
+    assert.equal((await send({ type: "lookup", keys: ["acme/web#1"] })).result["acme/web#1"].login, "samlee");
+  });
+
+  test("a secondary rate limit, told only in the message, pauses too", async () => {
+    let calls = 0;
+    const fetch = async () => {
+      calls++;
+      return { ok: false, status: 403, headers: { get: () => null }, json: async () => ({ message: "You have exceeded a secondary rate limit." }) };
+    };
+    const { send } = loadServiceWorker({ storage, fetch });
+    assert.match((await send({ type: "lookup", keys: ["acme/web#1"] })).error, /rate limit reached/);
+    await send({ type: "lookup", keys: ["acme/web#1"] });
+    assert.equal(calls, 1);
+  });
+
+  test("a secondary limit waits as long as GitHub says, not until the hourly reset", async () => {
+    const reset = String(Math.floor(Date.now() / 1000) + 3000);
+    const fetch = async () => limited({ "retry-after": "60", "x-ratelimit-remaining": "4990", "x-ratelimit-reset": reset });
+    const { send } = loadServiceWorker({ storage, fetch });
+    const { error } = await send({ type: "lookup", keys: ["acme/web#1"] });
+    const inAMinute = new Date(Date.now() + 60_000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const inTwo = new Date(Date.now() + 120_000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    assert.ok(error.endsWith(`${inAMinute}.`) || error.endsWith(`${inTwo}.`), error);
+  });
+
+  test("after a failure no more batches are sent", async () => {
+    const keys = Array.from({ length: 60 }, (_, i) => `acme/web#${i + 1}`);
+    let calls = 0;
+    // The first batch fails at once; the other three running beside it answer a little later.
+    const fetch = async (url, init) => {
+      if (++calls === 1) return status(401);
+      await new Promise((r) => setTimeout(r, 20));
+      const ns = Object.keys(JSON.parse(init.body).variables).filter((k) => k.startsWith("n"));
+      return ok(Object.fromEntries(ns.map((k) => [`i${k.slice(1)}`, card().i0])));
+    };
+    const { send } = loadServiceWorker({ storage, fetch });
+    const res = await send({ type: "lookup", keys });
+    assert.match(res.error, /rejected the token/);
+    // 6 batches: the 3 already running finish and are kept, the last 2 are never sent.
+    assert.equal(calls, 4);
+    assert.equal(Object.keys(res.result).length, 30);
+  });
+
+  test("one failed batch keeps the answers of the others, and only the rest is asked again", async () => {
+    const keys = Array.from({ length: 15 }, (_, i) => `acme/web#${i + 1}`);
+    const asked = [];
+    let failing = true;
+    const fetch = async (url, init) => {
+      const { variables } = JSON.parse(init.body);
+      const ns = Object.keys(variables).filter((k) => k.startsWith("n"));
+      asked.push(ns.length);
+      if (failing && ns.length === 5) return status(502);
+      return ok(Object.fromEntries(ns.map((k) => [`i${k.slice(1)}`, card().i0])));
+    };
+    const { send } = loadServiceWorker({ storage, fetch });
+    const first = await send({ type: "lookup", keys });
+    assert.match(first.error, /HTTP 502/);
+    assert.equal(Object.keys(first.result).length, 10);
+    failing = false;
+    asked.length = 0;
+    const second = await send({ type: "lookup", keys });
+    assert.equal(second.error, undefined);
+    assert.equal(Object.keys(second.result).length, 15);
+    assert.deepEqual(asked, [5]);
+  });
+});
+
+describe("a move GitHub has not logged yet", () => {
+  const now = new Date().toISOString();
+  const pendingCard = () => ({ i0: { issue: { ...issue({ events: [event("QA Status", "Todo", "samlee", "2026-12-01T00:00:00Z")], fields: { "QA Status": "In progress" } }), updatedAt: now } } });
+
+  test("is kept only briefly, then asked again", async () => {
+    const gh = fakeGitHub(() => pendingCard());
+    let t = Date.now();
+    const { send } = loadServiceWorker({ storage, fetch: gh.fetch, now: () => t });
+    const res = await send({ type: "lookup", keys: ["acme/web#1"] });
+    assert.equal(res.result["acme/web#1"].pending, true);
+    assert.equal(res.result["acme/web#1"].login, null);
+    t += 10_000;
+    await send({ type: "lookup", keys: ["acme/web#1"] });
+    assert.equal(gh.calls.length, 1);
+    t += 6_000;
+    await send({ type: "lookup", keys: ["acme/web#1"] });
+    assert.equal(gh.calls.length, 2);
+  });
+
+  test("a normal answer is reused for two minutes", async () => {
+    const gh = fakeGitHub(() => card());
+    let t = Date.now();
+    const { send } = loadServiceWorker({ storage, fetch: gh.fetch, now: () => t });
+    await send({ type: "lookup", keys: ["acme/web#1"] });
+    t += 100_000;
+    await send({ type: "lookup", keys: ["acme/web#1"] });
+    assert.equal(gh.calls.length, 1);
+  });
+});
