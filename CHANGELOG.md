@@ -1,3 +1,12 @@
+## [1.5.1](https://github.com/Pradumnasaraf/github-board-toolkit/compare/v1.5.0...v1.5.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* show who set a field when GitHub logs its first value blank ([bcb9cce](https://github.com/Pradumnasaraf/github-board-toolkit/commit/bcb9cce15a376717a4b79226b8fbbcbb2832bdc3))
+
+
+
 # [1.5.0](https://github.com/Pradumnasaraf/github-board-toolkit/compare/v1.4.0...v1.5.0) (2026-12-14)
 
 
