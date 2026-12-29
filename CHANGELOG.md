@@ -1,3 +1,12 @@
+## [1.5.2](https://github.com/Pradumnasaraf/github-board-toolkit/compare/v1.5.1...v1.5.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* keep badges right when GitHub logs a move late, with no extra calls ([#12](https://github.com/Pradumnasaraf/github-board-toolkit/issues/12)) ([f520ae7](https://github.com/Pradumnasaraf/github-board-toolkit/commit/f520ae76a48909e95befc2b937175f8fde39b340))
+
+
+
 ## [1.5.1](https://github.com/Pradumnasaraf/github-board-toolkit/compare/v1.5.0...v1.5.1) (2026-12-29)
 
 
