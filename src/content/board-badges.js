@@ -461,10 +461,14 @@ function currentView() {
 // cards on its own (scrolling, loading), so a redrawn card only counts when its column changed, and
 // a card counts only once it had settled for a moment.
 const seen = new Map(); // key -> { el, column, text, since }
+const movedAt = new Map(); // key -> { at, before }: when the card was seen moving, and the latest change known then
+const knownChange = new Map(); // key -> changedAt of the latest answer drawn for it
 let seenPage = "";
 const SETTLE_MS = 3000;
-const RECHECK_MS = 5000; // GitHub can take a few seconds to record a change: ask once more after this
 let recheck = new Set();
+
+// The board column a card sits in, "" outside a board view (the table view has no columns).
+const columnOf = (card) => card.closest?.("[data-board-column]")?.getAttribute("data-board-column") || "";
 
 // The card's own text, without anything the extension drew into it.
 function ownText(node) {
@@ -477,23 +481,133 @@ function ownText(node) {
 }
 
 function changedCards(found, now = Date.now()) {
-  const page = location.pathname + location.search;
+  // The path only: opening a card's side panel or changing the filter changes the query, not the board.
+  const page = location.pathname;
   // A new page, or a board tab left open for a long time, starts over.
-  if (page !== seenPage || seen.size > 5000) {
+  if (page !== seenPage || seen.size > 5000 || knownChange.size > 5000) {
     seenPage = page;
     seen.clear();
+    movedAt.clear();
+    knownChange.clear();
   }
   const changed = new Set();
   for (const f of found) {
-    const column = f.card.closest?.("[data-board-column]")?.getAttribute("data-board-column") || "";
+    const column = columnOf(f.card);
     const text = ownText(f.card).replace(/\s+/g, " ").trim();
     const last = seen.get(f.key);
-    const moved = Boolean(last && last.column && column && last.column !== column);
+    // On a view whose columns are known to be another field, a move changes nothing we show.
+    const moved = Boolean(last && last.column && column && last.column !== column) && !(columnsField && !columnsAreField());
     const edited = Boolean(last && last.el === f.card && last.text !== text);
+    if (moved) movedAt.set(f.key, { at: now, before: knownChange.get(f.key) });
     if ((moved || edited) && now - last.since >= SETTLE_MS) changed.add(f.key);
     if (!last || moved || edited || last.el !== f.card) seen.set(f.key, { el: f.card, column, text, since: moved || edited || !last ? now : last.since });
   }
   return changed;
+}
+
+// An answer given before GitHub logged a move. This is the one place that plans asking a card again.
+// Three signs:
+// - the answer is pending: GitHub has the new value but no logged change for it yet;
+// - the card sits in one of your status columns but the answer names another status (a bulk move, or a
+//   card new to the board because its field was empty, is never seen moving);
+// - the card was seen moving, and the latest change in the answer is older than that move.
+// GitHub can take a while, most with a bulk move, so such a card is asked again after 5, 15, 45 and
+// 90 seconds until the answer is right. The tries are counted per card and column, then it stops.
+// The last two signs only hold when the view's columns are your field. The first time one shows, the
+// board asks once per page which field they are (one call, cached per view). While that is not known
+// (or the answer never comes), a card seen moving gets one try; when the columns are another field
+// (Status while you follow QA Status), only pending answers are asked again.
+const STALE_RETRY_MS = [5000, 15000, 45000, 90000];
+const CLOCK_SLACK_MS = 60 * 1000; // GitHub's clock and this computer's can differ a little
+const stale = new Map(); // "key|column" -> { tries, waiting, due }
+const dueSince = new Map(); // key -> when its waiting ask was planned
+const answeredAt = new Map(); // key -> time of the latest answer drawn for it (the background's ts)
+let stalePage = "";
+let columnsAsked = false; // the next lookup asks which field the columns are (once per page)
+let columnsSent = false;
+let columnsField = null; // { columns, field } once known for this page
+
+// Whether the view's columns are known to be the followed field (set by staleCards).
+const columnsAreField = () => Boolean(columnsField) && String(columnsField.columns).toLowerCase() === String(columnsField.field).toLowerCase();
+
+function staleCards(found, resp) {
+  const page = location.pathname;
+  if (page !== stalePage || stale.size > 5000 || answeredAt.size > 5000) {
+    stalePage = page;
+    stale.clear();
+    dueSince.clear();
+    answeredAt.clear();
+    columnsAsked = false;
+    columnsSent = false;
+    columnsField = null;
+  }
+  // Who worked on it has no status to check, and with badges off no status is drawn.
+  if (resp?.track === "activity" || resp?.features?.badges === false) return [];
+  if (resp?.columns) columnsField = { columns: resp.columns, field: resp.field };
+  const sameField = columnsAreField();
+  // No status at all on the board's own Status means nothing was ever logged (asking again changes
+  // nothing); on an issue field it means the value was not set yet when the answer was given.
+  const blankCounts = String(resp?.field || "").toLowerCase() !== "status";
+  const statuses = (resp?.statuses || []).map((x) => String(x).toLowerCase());
+  const out = [];
+  for (const f of found) {
+    const a = resp?.result?.[f.key];
+    const column = columnOf(f.card).toLowerCase();
+    if (!a || !column) continue;
+    // Older than the move: no newer change than the one known when it moved; for a card with no
+    // answer before the move, a change from before the move (with some slack for the two clocks).
+    const moved = movedAt.get(f.key);
+    const old = moved !== undefined && (moved.before ? !(String(a.changedAt || "") > moved.before) : !(Date.parse(a.changedAt) >= moved.at - CLOCK_SLACK_MS));
+    const wrong = statuses.includes(column) && (Boolean(a.status) || blankCounts) && String(a.status ?? "").toLowerCase() !== column;
+    if ((old || wrong) && !columnsAsked) {
+      columnsAsked = true;
+      schedule();
+    }
+    const id = `${f.key}|${column}`;
+    const unsure = !a.pending && !sameField && !columnsField && old;
+    if (!a.pending && !(sameField && (old || wrong)) && !unsure) {
+      stale.delete(id);
+      // Until the column answer is in, the move is kept, so the "older than the move" sign can still
+      // be read once it says the columns are your field.
+      if (columnsField || !(old || wrong)) movedAt.delete(f.key);
+      continue;
+    }
+    const s = stale.get(id) || { tries: 0, waiting: false };
+    if (s.waiting || s.tries >= (unsure ? 1 : STALE_RETRY_MS.length)) continue;
+    // A card has one plan: the one for the column it sits in now.
+    for (const other of stale.keys()) if (other !== id && other.slice(0, other.lastIndexOf("|")) === f.key) stale.delete(other);
+    const plan = { tries: s.tries + 1, waiting: true, due: false };
+    stale.set(id, plan);
+    out.push({ key: f.key, id, plan, wait: STALE_RETRY_MS[s.tries] });
+  }
+  return out;
+}
+
+// Asks the cards again after their wait. A stale card's next try is planned only once the answer to
+// this one is in (answered, below), even when it had to wait for a later scan.
+function askAgain(list) {
+  for (const { key, id, plan, wait } of list) {
+    const since = Date.now();
+    setTimeout(() => {
+      // Settled in the meantime, moved to another column, replaced, or the page changed: nothing to ask.
+      if (stale.get(id) !== plan) return;
+      plan.due = true;
+      dueSince.set(key, since);
+      recheck.add(key);
+      schedule();
+    }, wait);
+  }
+}
+
+// These cards were asked again, or need not be: a stale card whose wait is over may plan its next
+// try. One whose wait is not over yet keeps its timer, so it never gets two.
+function answered(keys) {
+  const done = new Set(keys);
+  for (const [id, s] of stale) {
+    if (!s.due || !done.has(id.slice(0, id.lastIndexOf("|")))) continue;
+    s.waiting = false;
+    dueSince.delete(id.slice(0, id.lastIndexOf("|")));
+  }
 }
 
 async function scanOnce() {
@@ -507,15 +621,18 @@ async function scanOnce() {
   if (!found.length) return;
   const keys = [...new Set(found.map((f) => f.key))];
   const changed = changedCards(found);
-  const fresh = [...new Set([...changed, ...recheck])].filter((k) => keys.includes(k)).slice(0, 10);
-  recheck = new Set();
-  if (changed.size) {
-    const again = [...changed];
-    setTimeout(() => {
-      again.forEach((k) => recheck.add(k));
-      schedule();
-    }, RECHECK_MS);
-  }
+  // At most 10 cards are asked again per scan (the background takes no more); after a good answer the
+  // rest go in the next scan right away, so a big bulk move is worked through in steps.
+  // A card asked again that got a newer answer since its ask was planned (a carried-over card the last
+  // answer brought fresh, or the minute scan) needs no second ask. A card off screen (a long column, a
+  // filter) is not asked. Both are freed, so their next try can be planned from the answer they get.
+  const done = [...recheck].filter((k) => !keys.includes(k) || answeredAt.get(k) >= dueSince.get(k));
+  done.forEach((k) => recheck.delete(k));
+  answered(done);
+  const want = [...new Set([...changed, ...recheck])].filter((k) => keys.includes(k));
+  const fresh = want.slice(0, 10);
+  let sending = false;
+  recheck = new Set(want.slice(10));
   const draw = (resp, cards = found) => {
     const mode = { track: resp?.track, weights: resp?.weights, recent: resp?.recent, others: resp?.others, me: resp?.me };
     for (const f of cards) render(f.card, f.anchor, f.link, resp?.result?.[f.key], resp?.statuses || [], resp?.names || {}, resp?.features || {}, mode, f.key);
@@ -528,18 +645,37 @@ async function scanOnce() {
       const cached = await api.runtime.sendMessage({ type: "lookupCached", keys, view: currentView() });
       if (Object.keys(cached?.result || {}).length) draw(cached);
     }
-    const resp = await api.runtime.sendMessage({ type: "lookup", keys, view: currentView(), ...(fresh.length ? { fresh } : {}) });
+    sending = true;
+    const resp = await api.runtime.sendMessage({ type: "lookup", keys, view: currentView(), ...(fresh.length ? { fresh } : {}), ...(columnsAsked && !columnsSent ? { columns: true } : {}) });
+    sending = false;
     failures = 0;
     if (resp?.error === "no-token") return notice("no GitHub token yet. Click here to add one.");
     notice(resp?.error || null);
-    // A failed answer carries no cards: what is on screen stays until the next good answer. Cards not
-    // drawn yet still get their copy button.
-    if (resp?.error) return draw(resp, found.filter((f) => !f.card.dataset.qgtSig));
+    if (resp?.error) {
+      // Cards that did get an answer are drawn. The rest keep what is on screen, except cards not drawn
+      // yet, which still get their copy button; cards that were to be asked again wait for the next scan.
+      const got = resp.result || {};
+      fresh.filter((k) => !got[k]).forEach((k) => recheck.add(k));
+      answered(fresh.filter((k) => got[k]));
+      return draw(resp, found.filter((f) => got[f.key] || !f.card.dataset.qgtSig));
+    }
+    // Only a good answer counts as having asked which field the columns are; after an error the
+    // question goes with the next lookup again.
+    if (columnsAsked) columnsSent = true;
+    for (const [k, a] of Object.entries(resp.result || {})) {
+      if (a?.ts) answeredAt.set(k, a.ts);
+      if (a?.changedAt) knownChange.set(k, a.changedAt);
+    }
+    answered(fresh);
     draw(resp);
+    askAgain(staleCards(found, resp));
+    if (recheck.size) schedule();
   } catch (e) {
     // Only a reloaded or updated extension cuts the page off for good. Anything else (the background
     // waking up, a dropped message) is tried again a few seconds later, up to three times.
     if (!api.runtime?.id || /context invalidated/i.test(String(e?.message))) return notice("the extension was updated. Reload this page.");
+    // Only asks that never reached the background are kept; an error while drawing is not GitHub's.
+    if (sending) fresh.forEach((k) => recheck.add(k));
     if (++failures <= 3) setTimeout(schedule, 2000 * failures);
     else notice("lost contact with the extension. Reload this page.");
   }

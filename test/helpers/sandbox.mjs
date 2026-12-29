@@ -73,9 +73,13 @@ export function fakeGitHub(respond) {
   return { fetch, calls };
 }
 
-export function loadServiceWorker({ storage, session, fetch, extensionId } = {}) {
+// `now`, when given, is the script's clock (Date.now).
+export function loadServiceWorker({ storage, session, fetch, extensionId, now } = {}) {
   const browser = fakeBrowser({ storage, session, extensionId });
-  const context = vm.createContext({ chrome: browser.api, fetch, console, setTimeout, clearTimeout, Promise, URL, structuredClone });
+  const context = vm.createContext({
+    chrome: browser.api, fetch, console, setTimeout, clearTimeout, Promise, URL, structuredClone,
+    ...(now ? { Date: Object.assign(class extends Date {}, { now }) } : {}),
+  });
   vm.runInContext(read("src/shared/defaults.js"), context, { filename: "defaults.js" });
   vm.runInContext(read("src/background/service-worker.js"), context, { filename: "service-worker.js" });
   const send = (msg, sender = { id: browser.api.runtime.id }) =>
@@ -88,8 +92,11 @@ export function loadServiceWorker({ storage, session, fetch, extensionId } = {})
 
 // The content script only needs a few DOM globals to load. `cards` are what a scan finds; `sendMessage`
 // stands in for the background script. Elements the script adds by id (the notice) land in `added`.
-export function loadBoardScript({ cards = [], sendMessage } = {}) {
+// Timers are kept, not run, in `timers` ({ fn, ms }), so a test can run the ones it wants.
+// `now`, when given, is the script's clock (Date.now).
+export function loadBoardScript({ cards = [], sendMessage, now } = {}) {
   const browser = fakeBrowser();
+  const timers = [];
   if (sendMessage) browser.api.runtime.sendMessage = sendMessage;
   const added = {};
   const fakeDocument = {
@@ -108,12 +115,13 @@ export function loadBoardScript({ cards = [], sendMessage } = {}) {
     location: { pathname: "/orgs/acme-labs/projects/7/views/3", search: "" },
     MutationObserver: class { observe() {} },
     setInterval: () => 0,
-    setTimeout: () => 0,
+    setTimeout: (fn, ms) => timers.push({ fn, ms }),
     clearTimeout: () => {},
     console,
+    ...(now ? { Date: Object.assign(class extends Date {}, { now }) } : {}),
   });
   vm.runInContext(read("src/content/board-badges.js"), context, { filename: "board-badges.js" });
-  return { context, browser, added };
+  return { context, browser, added, timers, location: context.location };
 }
 
 // A board card as the content script sees it: an issue link and some text, nothing drawn yet.

@@ -90,7 +90,8 @@ A small note in the bottom-right corner of the board tells you when something is
 | *The extension was updated. Reload this page.* or *lost contact with the extension* | Reload the board. This happens after the extension is reloaded or updated, or when it stops answering. |
 | *GitHub rejected the token* | The token expired or was revoked. Paste a new one. |
 | *Could not reach GitHub* or *GitHub did not answer in time* | Check your connection. The board tries again on its own. |
-| *GitHub rate limit reached* | Wait a few minutes. Normal use stays below GitHub's limit of 5,000 requests an hour. My cards with *Who worked on it* on a very large project is the heaviest part; turn it off if this keeps happening. |
+| *GitHub rate limit reached. Trying again at ...* | Nothing to do: the extension asks GitHub nothing until that time, then goes on. Normal use stays below GitHub's limit of 5,000 requests an hour. My cards with *Who worked on it* on a very large project is the heaviest part; turn it off if this keeps happening. |
+| *GitHub refused the request (403)* | Your organization uses SAML single sign-on: authorize the token for it on GitHub (Settings, Tokens, Configure SSO). |
 | No badges, no note | Reload the board. Check that the extension and the **Who's on it** switch are on. |
 | *Who worked on it*: no badge on a card | None of the people you watch earned points on it. Labels and other fields earn none by default; change that under **Points**. |
 | *Who worked on it*: a person you expected is missing | Check their GitHub login under **People to watch**. Moving a card counts only between the columns of the view you are on (without a view in the link, the last view you opened, or the board's Status), and only when those columns come from Status or an issue field. |
@@ -112,13 +113,13 @@ What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 **What it reads.** The board script finds the cards on screen and asks GitHub's GraphQL API about them: 10 issues per request, 4 requests at a time, and only the data your settings need.
 
-- *Who set the status*: the latest change of your status field gives the status, and the badge goes to the last person who set it. Changes made by bots, like a board's own "item added" workflow, never get a badge.
+- *Who set the status*: the latest change of your status field gives the status, and the badge goes to the last person who set it. Changes made by bots, like a board's own "item added" workflow, never get a badge. The field's current value is read too, to catch a move GitHub has not logged yet (it can log one late, or with the value left blank).
 - *Who worked on it*: it also reads each issue's last 100 actions of the kinds that earn points (comments, assigning and unassigning, closing and reopening, labels) and who opened it, if that earns points. Moves come from the same field history as the status. Which field makes the columns is asked once per board view and kept for 10 minutes; My cards uses the last view you opened.
 - With the **Who's on it** switch off, none of this is asked. With badges and card colours both off, the board asks nothing at all.
 
 **How it saves requests.** It draws what it already knows at once, then refreshes. Answers are reused for 2 minutes and kept until the browser closes, for up to 30 minutes, so a reload draws straight away. A hidden board tab asks for nothing until you come back to it. The settings dropdowns read the board once and keep it for 10 minutes.
 
-**How it stays correct.** A card that changes on screen (moved or edited) is asked again at once, and once more 5 seconds later. GitHub sometimes returns an issue's history empty inside a larger request; those issues are asked again on their own, so no card is skipped. A call that fails or takes over 30 seconds is tried once more.
+**How it stays correct.** A card that changes on screen (moved or edited) is asked again at once. GitHub can take a while to log a move, most with a bulk move, so an answer that looks older than what the board shows (GitHub has the new value but no logged change yet, a card in one of your status columns with another status, or a card that moved after its latest logged change) is asked again after 5, 15, 45 and 90 seconds, until it is right. Only for that, *Who set the status* asks once per page which field makes the board's columns, so a view grouped by another field is left alone. GitHub sometimes returns an issue's history empty inside a larger request; those issues are asked again on their own, so no card is skipped. A call that fails or takes over 30 seconds is tried once more. After a rate limit nothing is asked until GitHub's reset time.
 
 **My cards** asks for the cards in your statuses and keeps the ones you set. With *Who worked on it*, it reads every open card on the board (up to 500) and keeps the ones you worked on, reusing answers for 10 minutes; on a large project that is the heaviest part of the extension. It refreshes every 5 minutes, and not at all when switched off, which is the default.
 

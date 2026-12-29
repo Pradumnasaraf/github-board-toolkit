@@ -123,6 +123,80 @@ describe("issue queries", () => {
   });
 });
 
+describe("basket: a card answered before GitHub logged the move", () => {
+  test("is asked again when the board says it is in your status but the cached answer does not", async () => {
+    let logged = false;
+    const gh = fakeGitHub((q) => {
+      if (q.includes("viewer")) return { viewer: { login: "me" } };
+      if (q.includes("items(first: 100")) return { organization: { projectV2: { url: "https://p", items: { pageInfo: { hasNextPage: false }, nodes: [{ content: { number: 1, title: "Moved", url: "u1", state: "OPEN", repository: { nameWithOwner: "acme/web" } } }] } } } };
+      const events = logged ? [event("QA Status", "In progress", "me", "2026-12-01T00:00:00Z")] : [event("Stage", "Done", "bot", "2026-11-01T00:00:00Z")];
+      return { i0: { issue: issue({ events }) } };
+    });
+    let t = Date.now();
+    const { send } = loadServiceWorker({ storage: { cardsOn: true, field: "QA Status", statuses: "In progress", token: "t", project: "acme/7" }, fetch: gh.fetch, now: () => t });
+    await send({ type: "lookup", keys: ["acme/web#1"] });
+    logged = true;
+    t += 30_000;
+    const res = JSON.parse(JSON.stringify(await send({ type: "basket", force: true })));
+    assert.deepEqual(res.groups[0].items.map((i) => i.number), [1]);
+  });
+});
+
+describe("basket: cards on the board's own Status with nothing logged", () => {
+  test("are not asked again on every build", async () => {
+    const gh = fakeGitHub((q) => {
+      if (q.includes("viewer")) return { viewer: { login: "me" } };
+      if (q.includes("items(first: 100")) return { organization: { projectV2: { url: "https://p", items: { pageInfo: { hasNextPage: false }, nodes: [{ content: { number: 1, title: "Old", url: "u1", state: "OPEN", repository: { nameWithOwner: "acme/web" } } }] } } } };
+      return { i0: { issue: issue({ events: [event("Stage", "Done", "bot", "2026-11-01T00:00:00Z")] }) } };
+    });
+    const { send } = loadServiceWorker({ storage: { cardsOn: true, field: "Status", statuses: "In progress", token: "t", project: "acme/7" }, fetch: gh.fetch });
+    await send({ type: "basket", force: true });
+    const before = gh.calls.filter((c) => c.variables.n0).length;
+    await send({ type: "basket", force: true });
+    assert.equal(gh.calls.filter((c) => c.variables.n0).length, before);
+  });
+});
+
+describe("basket: an answer the board got seconds ago", () => {
+  test("is not asked again", async () => {
+    const gh = fakeGitHub((q) => {
+      if (q.includes("viewer")) return { viewer: { login: "me" } };
+      if (q.includes("items(first: 100")) return { organization: { projectV2: { url: "https://p", items: { pageInfo: { hasNextPage: false }, nodes: [{ content: { number: 1, title: "Moved", url: "u1", state: "OPEN", repository: { nameWithOwner: "acme/web" } } }] } } } };
+      return { i0: { issue: { ...issue({ events: [event("QA Status", "Todo", "me", "2026-11-01T00:00:00Z")], fields: { "QA Status": "In progress" } }), updatedAt: new Date().toISOString() } } };
+    });
+    const { send } = loadServiceWorker({ storage: { cardsOn: true, field: "QA Status", statuses: "In progress", token: "t", project: "acme/7" }, fetch: gh.fetch });
+    assert.equal((await send({ type: "lookup", keys: ["acme/web#1"] })).result["acme/web#1"].pending, true);
+    await send({ type: "basket", force: true });
+    assert.equal(gh.calls.filter((c) => c.variables.n0).length, 1);
+  });
+});
+
+describe("basket: an answer that still disagrees after being asked again", () => {
+  test("is not asked again on every build", async () => {
+    const gh = fakeGitHub((q) => {
+      if (q.includes("viewer")) return { viewer: { login: "me" } };
+      if (q.includes("items(first: 100")) return { organization: { projectV2: { url: "https://p", items: { pageInfo: { hasNextPage: false }, nodes: [{ content: { number: 1, title: "Renamed", url: "u1", state: "OPEN", repository: { nameWithOwner: "acme/web" } } }] } } } };
+      return { i0: { issue: issue({ events: [event("QA Status", "QA", "me", "2026-11-01T00:00:00Z")] }) } };
+    });
+    let t = Date.now();
+    const { send } = loadServiceWorker({ storage: { cardsOn: true, field: "QA Status", statuses: "In QA", token: "t", project: "acme/7" }, fetch: gh.fetch, now: () => t });
+    await send({ type: "lookup", keys: ["acme/web#1"] });
+    const cards = () => gh.calls.filter((c) => c.variables.n0).length;
+    t += 30_000;
+    await send({ type: "basket", force: true });
+    const afterFirst = cards();
+    t += 30_000;
+    await send({ type: "basket", force: true });
+    // An open board asks the card again; My cards still does not.
+    t += 150_000;
+    await send({ type: "lookup", keys: ["acme/web#1"] });
+    t += 30_000;
+    await send({ type: "basket", force: true });
+    assert.equal(afterFirst, 2);
+    assert.equal(cards(), 3);
+  });
+});
+
 describe("basket", () => {
   const items = [
     { number: 1, title: "Old one", url: "u1", state: "OPEN", repository: { nameWithOwner: "acme/web" } },
@@ -377,11 +451,16 @@ describe("Who worked on it follows the columns of the board view", () => {
     assert.equal(g.calls.filter((c) => c.query.includes("verticalGroupByFields")).length, 1);
   });
 
-  test("Who set the status never asks for the view", async () => {
+  test("Who set the status never asks for the view unless the board asks", async () => {
     const g = gh();
     const { send } = loadServiceWorker({ storage: { ...storage, track: "field" }, fetch: g.fetch });
-    await send({ type: "lookup", keys: ["acme-labs/web#1"], view });
+    const plainAnswer = await send({ type: "lookup", keys: ["acme-labs/web#1"], view });
     assert.equal(g.calls.filter((c) => c.query.includes("verticalGroupByFields")).length, 0);
+    assert.equal(plainAnswer.columns, undefined);
+    const asked = await send({ type: "lookup", keys: ["acme-labs/web#1"], view, columns: true });
+    await send({ type: "lookup", keys: ["acme-labs/web#1"], view, columns: true });
+    assert.equal(g.calls.filter((c) => c.query.includes("verticalGroupByFields")).length, 1);
+    assert.deepEqual([asked.columns, asked.field], ["Stage", "Status"]);
   });
 
   test("a view from the page is checked before use", () => {
