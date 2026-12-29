@@ -28,6 +28,30 @@ describe("who set the status", () => {
     assert.equal(summarize(i).status, "Done");
   });
 
+  test("a first value GitHub logged blank takes the current value", () => {
+    const i = issue({
+      events: [event("QA Status", null, "alice", "2026-12-29T06:27:16Z", "added")],
+      fields: { "QA Status": "In progress" },
+    });
+    assert.deepEqual(summarize(i), { status: "In progress", login: "alice", name: null, at: "2026-12-29T06:27:16Z", tags: [] });
+  });
+
+  test("a blank event that is not the latest stays blank", () => {
+    const i = issue({
+      events: [
+        event("QA Status", null, "alice", "2026-12-01T10:00:00Z", "added"),
+        event("QA Status", "Done", "bob", "2026-12-02T10:00:00Z"),
+      ],
+      fields: { "QA Status": "Done" },
+    });
+    assert.equal(summarize(i).login, "bob");
+  });
+
+  test("following an issue field asks for the current values", () => {
+    assert.match(context.issueFields([], [], undefined, "QA Status"), /issueFieldValues/);
+    assert.doesNotMatch(context.issueFields([], [], undefined, "Status"), /issueFieldValues/);
+  });
+
   test("no event for the field means no status", () => {
     const i = issue({ events: [event("Stage", "Done", "carol", "2026-12-03T10:00:00Z")] });
     assert.equal(summarize(i).status, null);
@@ -318,6 +342,27 @@ describe("Points", () => {
     const i = withActivity([field("Stage", "alexk", "2026-12-02T00:00:00Z")], [did("IssueComment", "alexk", "2026-12-01T00:00:00Z"), did("IssueComment", "alexk", "2026-12-03T00:00:00Z")]);
     const [p] = JSON.parse(JSON.stringify(context.participants(i, { field: "Stage", watch: ["alexk"], weights: W })));
     assert.deepEqual([p.did, p.what], [{ comments: 2, move: 1 }, "commented"]);
+  });
+
+  test("a move GitHub logged blank names the current value, or none when it is not the latest", () => {
+    const i = {
+      ...issue({
+        events: [
+          event("Stage", null, "samlee", "2026-12-01T00:00:00Z", "added"),
+          event("Stage", "Review", "alexk", "2026-12-02T00:00:00Z"),
+          event("Stage", null, "alexk", "2026-12-03T00:00:00Z", "added"),
+        ],
+        fields: { Stage: "Done" },
+      }),
+    };
+    const got = JSON.parse(JSON.stringify(context.participants(i, { field: "Stage", watch: ["samlee", "alexk"], weights: W }))).map((p) => [p.login, p.what]);
+    assert.deepEqual(got, [["alexk", "moved it to Done"], ["samlee", "moved it"]]);
+  });
+
+  test("Who worked on it asks for the current value of the columns' issue field", () => {
+    const q = (field) => context.issueFields([], ["alexk"], W, context.followedField({ track: "activity", columns: { field }, field: "QA Status" }));
+    assert.match(q("Stage"), /issueFieldValues/);
+    assert.doesNotMatch(q("Status"), /issueFieldValues/);
   });
 
   test("GitHub is asked only for what earns points", () => {

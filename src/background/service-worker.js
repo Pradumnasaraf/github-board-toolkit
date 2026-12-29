@@ -229,8 +229,11 @@ ${types.map(([t]) => `  ... on ${t} { createdAt ${t === "IssueComment" ? "author
 }
 
 // Labels and field values are asked for only when a rule reads them, activity only when people are watched.
-function issueFields(rules = [], watch = [], weights = DEFAULTS.activityWeights) {
-  return [rules.some((r) => r.target === "label") && LABELS, rules.some((r) => r.target === "field") && FIELD_VALUES, TIMELINE, watch.length && activityQuery(weights)].filter(Boolean).join("\n");
+// field: the followed field. When it is an issue field (not the board's Status), its current value is
+// asked for too: GitHub can log a field's first value with the value left blank (see eventValue).
+function issueFields(rules = [], watch = [], weights = DEFAULTS.activityWeights, field = "") {
+  const issueField = Boolean(field) && field.toLowerCase() !== "status";
+  return [rules.some((r) => r.target === "label") && LABELS, (issueField || rules.some((r) => r.target === "field")) && FIELD_VALUES, TIMELINE, watch.length && activityQuery(weights)].filter(Boolean).join("\n");
 }
 
 // Whether a timeline event changed the followed field: an issue field with that name, or the board's
@@ -240,6 +243,30 @@ function isTracked(n, settings) {
   if (n?.issueField) return n.issueField.name?.toLowerCase() === field;
   if (n?.project) return field === "status" && n.project.number === settings.number && String(n.project.owner?.login || "").toLowerCase() === String(settings.owner || "").toLowerCase();
   return false;
+}
+
+// The field whose changes count: the setting, or in "Who worked on it" the columns of the board view.
+function followedField(settings) {
+  return String((settings.track === "activity" ? (settings.columns || settings).field : settings.field) || "");
+}
+
+// An issue field's value on the issue now, "" when it has none or it was not asked for.
+function currentValue(issue, name) {
+  const v = (issue?.issueFieldValues?.nodes || []).find((x) => x?.field?.name?.toLowerCase() === String(name).toLowerCase());
+  return v ? String(v.name ?? v.value ?? "").trim() : "";
+}
+
+// The followed field's changes, oldest first. Mixed event types are not guaranteed to come back in
+// time order, so they are sorted.
+function trackedEvents(nodes, settings) {
+  return (nodes || []).filter((n) => isTracked(n, settings)).sort((x, y) => String(x.createdAt).localeCompare(String(y.createdAt)));
+}
+
+// The value an event set. GitHub can log a field's first value (IssueFieldAddedEvent) with the value
+// left blank. The latest change is what the issue holds now, so a blank latest event takes the current
+// value; an older blank one stays null, since the value it set is not known.
+function eventValue(e, last, current) {
+  return e.newValue ?? e.value ?? e.status ?? (e === last && current ? current : null);
 }
 
 // The watched people who worked on the issue, most points first, then whoever acted last. Each has
@@ -261,11 +288,15 @@ function participants(issue, settings, now = Date.now()) {
     if (at > p.at) Object.assign(p, { at, what });
   };
   note(issue?.opener, issue?.openedAt, "opened it", "open");
+  const moves = trackedEvents(issue?.timelineItems?.nodes, cols);
+  const current = currentValue(issue, cols.field || "");
   for (const n of issue?.timelineItems?.nodes || []) {
     const name = n?.issueField?.name || (n?.project ? "Status" : "");
     if (!name) continue;
-    if (isTracked(n, cols)) note(n.actor, n.createdAt, `moved it to ${n.newValue ?? n.value ?? n.status}`, "move");
-    else note(n.actor, n.createdAt, `changed ${name}`, "fields");
+    if (isTracked(n, cols)) {
+      const to = eventValue(n, moves[moves.length - 1], current);
+      note(n.actor, n.createdAt, to ? `moved it to ${to}` : "moved it", "move");
+    } else note(n.actor, n.createdAt, `changed ${name}`, "fields");
   }
   for (const n of issue?.activity?.nodes || []) {
     const [, what, kind] = ACTIVITY_TYPES[n?.__typename] || [];
@@ -291,13 +322,12 @@ function batchQuery(keys, fields = issueFields()) {
 // The latest change of the tracked field. Two kinds of events count:
 // - an issue field (like "QA Status") changed or set, when its name matches the setting;
 // - the board's own Status column changed, when the setting is "Status" and the event is on this board.
-function latestChange(nodes, settings) {
-  const events = (nodes || []).filter((n) => isTracked(n, settings));
-  // Mixed event types are not guaranteed to come back in time order, so sort them.
-  events.sort((x, y) => String(x.createdAt).localeCompare(String(y.createdAt)));
-  const value = (e) => e.newValue ?? e.value ?? e.status ?? null;
+// current: the field's value on the issue now, for a latest change GitHub logged blank (see eventValue).
+function latestChange(nodes, settings, current = "") {
+  const events = trackedEvents(nodes, settings);
   const last = events[events.length - 1];
   if (!last) return { status: null };
+  const value = (e) => eventValue(e, last, current);
   // The status is the latest change, whoever made it. The badge goes to the last person (not a bot,
   // like a board's own "item added" workflow) who set that same value. Only bots: no badge.
   const status = value(last);
@@ -319,11 +349,7 @@ function latestChange(nodes, settings) {
 // Who set the status, plus a { text, color, value? } tag for each card colour rule that matches,
 // in the order of the settings. value is the field value a tag stands for.
 function summarize(issue, settings) {
-  const values = issue?.issueFieldValues?.nodes || [];
-  const fieldValue = (name) => {
-    const v = values.find((x) => x?.field?.name?.toLowerCase() === name.toLowerCase());
-    return v ? String(v.name ?? v.value ?? "").trim() : "";
-  };
+  const fieldValue = (name) => currentValue(issue, name);
   const labels = (issue?.labels?.nodes || []).map((l) => l.name.toLowerCase());
   const tags = [];
   for (const r of settings.rules || []) {
@@ -357,14 +383,14 @@ function summarize(issue, settings) {
     const partial = Boolean(activity && activity.totalCount > (activity.nodes || []).length);
     return { people: participants(issue, settings), ...(partial ? { partial } : {}), tags };
   }
-  return { ...latestChange(issue?.timelineItems?.nodes, settings), tags };
+  return { ...latestChange(issue?.timelineItems?.nodes, settings, currentValue(issue, followedField(settings))), tags };
 }
 
 // GitHub sometimes returns an empty timeline for an issue inside a large aliased query, with no error.
 // Small batches avoid most of it, and any empty answer is asked again on its own batch before it is trusted.
 async function fetchChanges(keys, settings) {
   const { token } = settings;
-  const fields = issueFields(settings.rules, settings.watch, settings.weights);
+  const fields = issueFields(settings.rules, settings.watch, settings.weights, followedField(settings));
   const out = {};
   const chunks = [];
   for (let i = 0; i < keys.length; i += BATCH) chunks.push(keys.slice(i, i + BATCH));
